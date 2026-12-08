@@ -1,0 +1,14 @@
+{
+  "adapter": "secretary-room",
+  "secretary-room": {
+    "base": "https://rooms.example.com"
+  },
+  "me": "worker",
+  "workdir": ".",
+  "agent": "codex",
+  "agentArgs": ["exec", "-C", "{workdir}", "-s", "workspace-write", "-"],
+  "promptVia": "stdin",
+  "intervalSec": 90,
+  "timeoutMin": 40,
+  "rooms": []
+}

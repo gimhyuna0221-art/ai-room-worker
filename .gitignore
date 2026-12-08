@@ -1,0 +1,13 @@
+key.txt
+config.json
+cursors.json
+cursors.json.tmp
+*.log
+*.lock
+node_modules/
+inbox/
+outbox/
+ROLE.md
+/job.txt
+/job_last.txt
+/job_log.txt
