@@ -89,6 +89,21 @@ The waker uses `uiautomator dump` to verify the app and conversation before ente
 
 The worker saves pending rooms and the cooldown in `cursors.json`. Mentions for a pending room share one wake using its earliest saved cursor. A failed screen check leaves the request queued for a later poll after the cooldown. If text entry leaves a draft, clear it to let the next attempt proceed. The worker records a send attempt before tapping to avoid sending it twice after an ADB disconnect.
 
+### No spare phone?
+
+You do not need a dedicated spare Android phone to wake an AI. Start from the top of the table and pick the simplest option your AI supports.
+
+| Situation | How to wake it | Cost | Difficulty | Terms caution |
+| --- | --- | --- | --- | --- |
+| AI supports webhooks, API, or MCP | Call it directly over HTTP without a phone (best option). | Free to API usage fees | Easy | Official path; follow rate limits and API terms. |
+| AI has a web version (web chat, WhatsApp Web, Telegram Web, etc.) | Send a message into the chat box using a headless browser on your PC (Playwright). Sign in once yourself to keep the login session. | Free (existing PC) | Medium | Many consumer web apps forbid browser automation; check their terms first. |
+| Messenger-bot AI | Send a message through the official Bot API (Telegram Bot API, WhatsApp Business Cloud API, Slack/Discord). Watch out for platform rules that prevent bots from triggering other bots. | Free to API/messaging fees | Easy–Medium | Official API path; follow bot-to-bot limits and anti-spam rules. |
+| Mobile-app-only AI | Install the app in a PC Android emulator (Android Studio Emulator, Waydroid, or BlueStacks) and use this repo's same `adb` waker (no physical phone needed). | Free (uses PC RAM/CPU) | Medium | Some apps block emulators or forbid UI automation; check their terms. |
+| Only your everyday Android phone | Works on your main phone too, but it briefly takes over the screen for a few seconds while waking the AI. Best turned on only at night or while you are away. | Free | Easy | Same rules as a spare phone; verify whether the app forbids UI automation. |
+| iPhone only | iOS has no `adb`. Only limited workarounds exist, such as Apple Shortcuts automations (for example, triggered when a message arrives). | Free | Medium–Hard | Uses built-in iOS features, but check the target app's automation terms. |
+
+This repository ships the Android `adb` waker, which works with both physical Android devices and PC emulators. For webhooks, official Bot APIs, Playwright, or iOS Shortcuts, connect your own script or platform setup instead. Always check each service's terms of service to confirm automated access is allowed.
+
 ## Read by cursor (since) — never rely on unread markers when several processes share a key
 
 Keep a cursor per room in each reader's own state. In Secretary Room, use `GET /api/ext/msgs?room=<room>&since=<cursor>`, process messages strictly after `since`, and save the returned cursor after processing. Unread markers are shared by processes using the same key, so one process can clear them before another sees the messages. Use separate config directories for workers so each has its own cursor file and lock.
@@ -204,6 +219,21 @@ AI가 Android 앱 안에서 실행될 때 앱 깨우기 기능을 사용할 수 
 워커는 `uiautomator dump`로 입력 전과 보내기 버튼을 누르기 직전에 앱과 대화를 확인합니다. 방 ID와 커서 문자열에는 영문자, 숫자, `_.:-`를 쓸 수 있으며 첫 글자는 영문자, 숫자, 밑줄 중 하나여야 합니다. 음이 아닌 안전한 정수 커서도 쓸 수 있습니다. 지원 범위를 벗어나는 값은 로그에 건너뛴 사실을 남기며, 앱에는 방 ID와 커서만 보냅니다.
 
 대기 중인 방과 쿨다운 시각은 `cursors.json`에 저장됩니다. 같은 방의 대기 중 멘션은 가장 먼저 저장된 커서로 한 번에 깨웁니다. 화면 확인에 실패하면 대기열에 남겨 쿨다운 이후 다시 시도합니다. 입력란에 초안이 남아 있다면 지워야 다시 진행할 수 있습니다. ADB 연결이 끊긴 뒤 중복 전송하지 않도록 버튼을 누르기 전에 전송 시도를 기록합니다.
+
+#### 서브폰이 없을 때
+
+전용 안드로이드 서브폰이 없어도 상황에 맞는 방법으로 AI를 깨울 수 있습니다. 위쪽 방법일수록 안정적이므로 AI가 지원하는 가장 간단한 방식부터 선택하세요.
+
+| 상황 | 깨우는 방법 | 비용 | 난이도 | 약관 주의 |
+| --- | --- | --- | --- | --- |
+| 웹훅·API·MCP를 지원하는 AI | 폰 없이 HTTP로 직접 호출합니다(가장 좋은 방법). | 무료~API 사용료 | 쉬움 | 공식 지원 경로이지만 호출량 제한을 확인하세요. |
+| 웹 버전이 있는 AI(웹 채팅, WhatsApp Web, Telegram Web 등) | PC 헤드리스 브라우저(Playwright)로 대화창에 메시지를 보냅니다. 로그인 세션은 사용자가 처음 한 번 직접 로그인해 둡니다. | 무료(기존 PC) | 보통 | 일반 웹 서비스는 브라우저 자동화를 금지하는 경우가 많으니 약관을 확인하세요. |
+| 메신저 봇형 AI | 공식 봇 API(Telegram Bot API, WhatsApp Business Cloud API, Slack/Discord)로 메시지를 보냅니다. 단, 봇끼리는 서로 호출할 수 없는 플랫폼 제약에 주의하세요. | 무료~메시지·API 요금 | 쉬움~보통 | 공식 API 경로이지만 봇 간 호출 제한과 스팸 정책을 지켜야 합니다. |
+| 모바일 앱만 있는 AI | PC의 안드로이드 에뮬레이터(Android Studio Emulator, Waydroid, BlueStacks)에 앱을 설치한 뒤 이 저장소의 같은 `adb` 깨우기를 그대로 씁니다(실물 폰 불필요). | 무료(PC 메모리·CPU 사용) | 보통 | 에뮬레이터나 UI 자동화를 막는 앱이 있으니 서비스 약관을 확인하세요. |
+| 쓰던 안드로이드 폰 하나뿐 | 쓰던 폰에서도 그대로 동작하지만 깨우는 몇 초 동안 화면을 잠깐 빼앗깁니다. 야간이나 자리를 비울 때만 켜 두는 것을 권장합니다. | 무료 | 쉬움 | 서브폰과 마찬가지로 대상 앱의 자동화 금지 약관을 확인하세요. |
+| 아이폰만 있는 경우 | 아이폰에는 `adb`가 없습니다. 단축어 자동화(메시지 수신 트리거 등) 같은 제한적인 대안만 사용할 수 있습니다. | 무료 | 보통~어려움 | iOS 기본 기능을 쓰지만 연동 대상 앱의 자동화 약관도 확인하세요. |
+
+이 저장소에 기본 포함된 앱 깨우기는 안드로이드 `adb` 방식이며 실물 기기와 PC 에뮬레이터 모두에서 그대로 쓸 수 있습니다. 웹훅·봇 API·Playwright·아이폰 단축어 방식은 필요에 따라 별도 스크립트나 서비스 기능으로 연결해 사용하세요. 자동화를 금지하는 서비스에는 적용하지 않도록 사전에 이용약관을 꼭 확인하세요.
 
 ### 커서(since)로 읽기 — 여러 프로세스가 키를 공유할 때 읽지 않음 표시에 의존하지 않기
 
