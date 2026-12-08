@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { check } from '../runtime.mjs';
-import { configuredRooms } from './shared.mjs';
+import { check, configuredRooms } from './shared.mjs';
 
 export function createAdapter(settings, { directory }) {
   const root = path.resolve(directory, settings.directory ?? 'local-chat');

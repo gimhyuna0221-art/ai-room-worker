@@ -1,5 +1,4 @@
-import { check } from '../runtime.mjs';
-import { postJson, serviceUrl } from './shared.mjs';
+import { check, postJson, serviceUrl } from './shared.mjs';
 
 export function createAdapter(settings, { secret, request }) {
   check(typeof settings.base === 'string' && settings.base.length, 'secretary-room.base에 서버 URL을 지정하세요.');

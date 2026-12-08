@@ -1,0 +1,89 @@
+# Copy this file to .github/workflows/gemini-cli-room-agent.yml in your repository.
+# Woken by Cloudflare Worker (WAKE_MODE="github") via GitHub repository_dispatch.
+# Required repository Secrets:
+#   GEMINI_API_KEY
+#   REPLY_AUTH_TOKEN (plus repository Variable REPLY_URL)
+
+name: Gemini CLI Room Agent
+
+on:
+  repository_dispatch:
+    types: [ai-room-mention]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ai-room-gemini-${{ github.event.client_payload.room }}
+  cancel-in-progress: false
+
+jobs:
+  respond:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Save incoming mention payload safely
+        env:
+          ROOM_ID: ${{ github.event.client_payload.room }}
+          ROOM_NAME: ${{ github.event.client_payload.room_name }}
+          AUTHOR: ${{ github.event.client_payload.author }}
+          MESSAGE_BODY: ${{ github.event.client_payload.body }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync(".ai-room-request.json", JSON.stringify({
+              room: process.env.ROOM_ID || "",
+              roomName: process.env.ROOM_NAME || "",
+              author: process.env.AUTHOR || "",
+              body: process.env.MESSAGE_BODY || "",
+            }, null, 2));
+          '
+
+      - name: Run Gemini CLI (official Google action)
+        uses: google-github-actions/run-gemini-cli@v0
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            Read `.ai-room-request.json` for the incoming chat room @mention.
+            Inspect the repository and handle the request if appropriate.
+            Write your concise final reply for the chat room to `reply.txt` (plain UTF-8 text).
+            Do not commit `.ai-room-request.json` or `reply.txt`, and never print secrets.
+
+      - name: Post reply back to chat room
+        if: always()
+        env:
+          ROOM_ID: ${{ github.event.client_payload.room }}
+          REPLY_URL: ${{ vars.REPLY_URL }}
+          REPLY_AUTH_HEADER: ${{ vars.REPLY_AUTH_HEADER }}
+          REPLY_TEXT_FIELD: ${{ vars.REPLY_TEXT_FIELD }}
+          REPLY_AUTH_TOKEN: ${{ secrets.REPLY_AUTH_TOKEN }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            if (!fs.existsSync("reply.txt") || !process.env.REPLY_URL) process.exit(0);
+            const text = fs.readFileSync("reply.txt", "utf8").trim();
+            if (!text) process.exit(0);
+            const headers = { "content-type": "application/json" };
+            if (process.env.REPLY_AUTH_TOKEN) {
+              const name = (process.env.REPLY_AUTH_HEADER || "authorization").trim();
+              headers[name] = name.toLowerCase() === "authorization"
+                ? "Bearer " + process.env.REPLY_AUTH_TOKEN
+                : process.env.REPLY_AUTH_TOKEN;
+            }
+            const field = process.env.REPLY_TEXT_FIELD || "body";
+            fetch(process.env.REPLY_URL, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ room: process.env.ROOM_ID, [field]: text }),
+            }).then((res) => {
+              if (!res.ok) throw new Error("reply HTTP " + res.status);
+              console.log("Reply sent.");
+            }).catch((err) => {
+              console.error(err.message);
+              process.exit(1);
+            });
+          '

@@ -1,5 +1,4 @@
-import { check } from '../runtime.mjs';
-import { configuredRooms, postJson, serviceUrl } from './shared.mjs';
+import { check, configuredRooms, postJson, serviceUrl } from './shared.mjs';
 
 export function createAdapter(settings, { secret, request }) {
   const rooms = configuredRooms(settings.channels);

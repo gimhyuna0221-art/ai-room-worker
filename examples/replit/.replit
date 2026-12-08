@@ -1,0 +1,10 @@
+modules = ["nodejs-20"]
+run = "node index.mjs"
+
+[deployment]
+deploymentTarget = "reserved-vm"
+run = ["node", "index.mjs"]
+
+[[ports]]
+localPort = 3000
+externalPort = 80

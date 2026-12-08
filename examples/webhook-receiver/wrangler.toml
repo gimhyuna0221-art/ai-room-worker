@@ -1,0 +1,14 @@
+name = "ai-room-webhook-receiver"
+main = "cloudflare-worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+BOT_NAME = "worker"
+MENTION = "@worker"
+AI_PROVIDER = "anthropic"
+REPLY_URL = "https://chat.example.com/messages"
+# Optional: set REPLY_AUTH_HEADER = "x-key" for Secretary Room
+# Set secrets via CLI (never put secrets in this file):
+#   wrangler secret put WEBHOOK_SECRET
+#   wrangler secret put ANTHROPIC_API_KEY
+#   wrangler secret put REPLY_AUTH_TOKEN

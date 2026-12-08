@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { KitError, check, errorText } from './adapters/shared.mjs';
+
+export { KitError, check, errorText };
 
 const adapters = {
   'secretary-room': () => import('./adapters/secretary-room.mjs'),
@@ -11,16 +14,6 @@ const adapters = {
   http: () => import('./adapters/http.mjs'),
   file: () => import('./adapters/file.mjs'),
 };
-
-export class KitError extends Error {}
-
-export function check(condition, message) {
-  if (!condition) throw new KitError(message);
-}
-
-export function errorText(error, fallback) {
-  return error instanceof KitError ? error.message : fallback;
-}
 
 export async function loadKit(args) {
   const explicitConfig = args[0] === '--config';

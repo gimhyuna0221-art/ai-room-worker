@@ -1,0 +1,11 @@
+{
+  "name": "ai-room-worker-replit",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

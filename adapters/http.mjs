@@ -1,5 +1,4 @@
-import { check } from '../runtime.mjs';
-import { configuredRooms, postJson } from './shared.mjs';
+import { check, configuredRooms, postJson } from './shared.mjs';
 
 function valueAt(value, field) {
   if (field === '') return value;

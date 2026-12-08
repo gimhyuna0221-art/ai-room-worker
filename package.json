@@ -1,8 +1,15 @@
 {
   "name": "ai-room-worker",
+  "version": "0.1.0",
   "type": "module",
+  "bin": {
+    "ai-room-worker": "./cli.mjs"
+  },
   "scripts": {
-    "start": "node watch.mjs"
+    "start": "node watch.mjs",
+    "setup": "node setup.mjs",
+    "doctor": "node doctor.mjs",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18"

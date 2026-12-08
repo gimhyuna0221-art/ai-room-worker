@@ -1,0 +1,92 @@
+name = "ai-room-worker"
+main = "worker.mjs"
+compatibility_date = "2025-01-01"
+
+# Poll chat rooms every 1 minute (free tier: 100k requests/day; 0 KV writes while idle).
+# Remove [triggers] if your chat server sends webhooks directly to POST /webhook.
+[triggers]
+crons = ["* * * * *"]
+
+# Bind a KV namespace named CURSORS to persist room cursors across Cron ticks:
+#   1) wrangler kv namespace create CURSORS
+#   2) Uncomment the block below and paste the generated id (or bind CURSORS in the Cloudflare Dashboard).
+# [[kv_namespaces]]
+# binding = "CURSORS"
+# id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+# Chat adapter: secretary-room | slack | discord | telegram | http
+ADAPTER = "secretary-room"
+BOT_NAME = "worker"
+MENTION = "@worker"
+# Comma-separated room/channel/chat IDs (optional for secretary-room, required for slack/discord/telegram/http)
+ROOMS = "demo"
+
+# Adapter-specific non-secret settings (uncomment what matches ADAPTER):
+SECRETARY_ROOM_BASE = "https://rooms.example.com"
+# HTTP_READ_URL = "https://chat.example.com/messages?room={room}&since={cursor}"
+# HTTP_SEND_URL = "https://chat.example.com/messages"
+# HTTP_AUTH_HEADER = "Authorization"
+# HTTP_AUTH_SCHEME = "Bearer"
+
+# How to wake AI without a PC:
+#   "api"       -> Direct LLM API call (set ANTHROPIC_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY secret)
+#   "github"    -> Trigger GitHub Actions coding agent via repository_dispatch (set GITHUB_TOKEN secret)
+#   "webhook"   -> Forward mention to another webhook service (set TARGET_WEBHOOK_URL)
+#   "messenger" -> Wake an AI living in a messenger via official APIs (WhatsApp, Telegram group/channel, Email, Twilio SMS)
+WAKE_MODE = "api"
+
+# Mode "api": anthropic | openai | gemini (auto-detected from Secrets if omitted)
+# AI_PROVIDER = "anthropic"
+# AI_MODEL = "claude-sonnet-4-20250514"
+
+# Mode "github": wakes examples/github-actions/*.yml via repository_dispatch
+# GITHUB_REPO = "owner/repo"
+# GITHUB_EVENT_TYPE = "ai-room-mention"
+
+# Mode "webhook": wakes another webhook-capable AI service
+# TARGET_WEBHOOK_URL = "https://agent.example.com/webhook"
+# TARGET_WEBHOOK_POST_REPLY = "false"
+
+# Mode "messenger": wakes an AI in WhatsApp / Telegram / Email / SMS via official APIs (no phone required)
+# MESSENGER_CHANNEL = "whatsapp"       # whatsapp | telegram | email | sms
+# MESSENGER_WAKE_FORMAT = "summary"    # summary | command (check room <id> since <cursor> only)
+#
+#   WhatsApp Business Cloud API (use an approved template outside the 24h opt-in window):
+#   WHATSAPP_PHONE_NUMBER_ID = "123456789012345"
+#   WHATSAPP_TO = "15550001234"
+#   WHATSAPP_API_VERSION = "v21.0"
+#   WHATSAPP_TEMPLATE_NAME = "ai_room_wake"
+#   WHATSAPP_TEMPLATE_LANG = "en_US"
+#   WHATSAPP_TEMPLATE_PASS_TEXT = "true"
+#
+#   Telegram Bot API (bots cannot initiate DMs to human accounts; send to a group/channel the AI receives):
+#   TELEGRAM_WAKE_CHAT_ID = "-1001234567890"   # or "@your_ai_channel"
+#   TELEGRAM_WAKE_THREAD_ID = "42"             # optional forum topic ID
+#
+#   Email (Resend or SendGrid, for AIs that accept tasks by email):
+#   EMAIL_PROVIDER = "resend"                  # resend | sendgrid (auto-detected from Secrets if omitted)
+#   EMAIL_FROM = "worker@mail.example.com"
+#   EMAIL_TO = "ai-agent@example.com"
+#   EMAIL_SUBJECT_PREFIX = "[ai-room-worker]"
+#
+#   SMS (Twilio Messaging API):
+#   TWILIO_FROM = "+15550001111"               # or set TWILIO_MESSAGING_SERVICE_SID = "MG..."
+#   TWILIO_TO = "+15550002222"
+
+# Never put secrets in wrangler.toml! Set them in Cloudflare Dashboard -> Settings -> Variables and Secrets,
+# or with Wrangler CLI:
+#   Chat adapter secret (match ADAPTER):
+#     wrangler secret put SECRETARY_ROOM_KEY   # or SLACK_BOT_TOKEN / DISCORD_BOT_TOKEN / TELEGRAM_BOT_TOKEN / WORKER_HTTP_TOKEN
+#   Incoming webhook secret (only if receiving POST /webhook):
+#     wrangler secret put WEBHOOK_SECRET
+#   AI wake secret (pick one matching WAKE_MODE):
+#     wrangler secret put ANTHROPIC_API_KEY    # or OPENAI_API_KEY / GEMINI_API_KEY
+#     wrangler secret put GITHUB_TOKEN         # for WAKE_MODE="github" (fine-grained PAT with contents:write)
+#     wrangler secret put TARGET_WEBHOOK_SECRET # optional HMAC secret for WAKE_MODE="webhook"
+#   Messenger wake secrets (for WAKE_MODE="messenger", pick one matching MESSENGER_CHANNEL):
+#     wrangler secret put WHATSAPP_ACCESS_TOKEN
+#     wrangler secret put TELEGRAM_WAKE_BOT_TOKEN
+#     wrangler secret put RESEND_API_KEY       # or SENDGRID_API_KEY
+#     wrangler secret put TWILIO_ACCOUNT_SID
+#     wrangler secret put TWILIO_AUTH_TOKEN

@@ -1,4 +1,12 @@
-import { check } from '../runtime.mjs';
+export class KitError extends Error {}
+
+export function check(condition, message) {
+  if (!condition) throw new KitError(message);
+}
+
+export function errorText(error, fallback) {
+  return error instanceof KitError ? error.message : fallback;
+}
 
 export function configuredRooms(ids) {
   check(Array.isArray(ids) && ids.length && ids.every((id) => typeof id === 'string' && id.length),
