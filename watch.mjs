@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { check, errorText, loadKit } from './runtime.mjs';
+import { createAndroidWaker, wakeCommand } from './waker/android.mjs';
 
 const sendPath = fileURLToPath(new URL('./send.mjs', import.meta.url));
 
@@ -15,21 +16,25 @@ function readOptional(file) {
   }
 }
 
-function loadCursors(file, name) {
+function loadState(file, name, appWaker) {
+  const emptyWakeState = { pending: [], nextWakeAt: 0 };
   const saved = readOptional(file);
-  if (saved === undefined) return new Map();
+  if (saved === undefined) return { cursors: new Map(), wakeState: emptyWakeState };
   const data = JSON.parse(saved);
   check(data && typeof data === 'object' && !Array.isArray(data), 'cursors.json 형식이 올바르지 않습니다.');
   if (data.version === 1) {
     check(data.cursors && typeof data.cursors === 'object' && !Array.isArray(data.cursors), 'cursors.json 형식이 올바르지 않습니다.');
-    return new Map(data.adapter === name ? Object.entries(data.cursors) : []);
+    const wakeState = (appWaker && data.adapter === name ? data.waker : undefined) ?? emptyWakeState;
+    check(Array.isArray(wakeState.pending) && wakeState.pending.every((entry) => wakeCommand(entry?.room, entry?.since)) &&
+      Number.isSafeInteger(wakeState.nextWakeAt) && wakeState.nextWakeAt >= 0, 'Invalid waker state in cursors.json.');
+    return { cursors: new Map(data.adapter === name ? Object.entries(data.cursors) : []), wakeState };
   }
-  return new Map(name === 'secretary-room' ? Object.entries(data) : []);
+  return { cursors: new Map(name === 'secretary-room' ? Object.entries(data) : []), wakeState: emptyWakeState };
 }
 
-function saveCursors(file, name, cursors) {
+function saveState(file, name, cursors, waker) {
   const temporary = file + '.tmp';
-  fs.writeFileSync(temporary, JSON.stringify({ version: 1, adapter: name, cursors: Object.fromEntries(cursors) }) + '\n');
+  fs.writeFileSync(temporary, JSON.stringify({ version: 1, adapter: name, cursors: Object.fromEntries(cursors), waker }) + '\n');
   fs.renameSync(temporary, file);
 }
 
@@ -48,21 +53,26 @@ async function main() {
   const { adapter, name, config, directory, configPath, explicitConfig, args } = await loadKit(process.argv.slice(2));
   check(!args.length, '사용법  node watch.mjs [--config 설정파일]');
   const { me, agent, agentArgs, promptVia = 'stdin', intervalSec = 90, timeoutMin = 40 } = config;
+  const appWaker = config.waker === undefined ? undefined : createAndroidWaker(config.waker, directory);
   const mentions = config.mentions ?? [typeof me === 'string' ? '@' + me : ''];
   check(typeof me === 'string' && me.trim(), 'me에 워커 이름을 지정하세요.');
-  check(typeof agent === 'string' && agent.trim() && Array.isArray(agentArgs) &&
-    agentArgs.every((arg) => typeof arg === 'string'), 'agent와 문자열 배열 agentArgs를 지정하세요.');
+  if (!appWaker) {
+    check(typeof agent === 'string' && agent.trim() && Array.isArray(agentArgs) &&
+      agentArgs.every((arg) => typeof arg === 'string'), 'agent와 문자열 배열 agentArgs를 지정하세요.');
+    check(promptVia === 'stdin' || (promptVia === 'arg' && agentArgs.some((arg) => arg.includes('{prompt}'))),
+      'promptVia는 stdin 또는 arg입니다. arg를 사용하려면 agentArgs에 {prompt}를 넣으세요.');
+    check(typeof timeoutMin === 'number' && timeoutMin * 60000 >= 1 && timeoutMin * 60000 <= 2147483647,
+      'timeoutMin에는 유효한 양수를 지정하세요.');
+  }
   check(Array.isArray(mentions) && mentions.length && mentions.every((mention) => typeof mention === 'string' && mention.length),
     'mentions에는 하나 이상의 호출 문자열을 지정하세요.');
   check(config.ignoreAuthors === undefined || (Array.isArray(config.ignoreAuthors) &&
     config.ignoreAuthors.every((author) => typeof author === 'string')), 'ignoreAuthors에는 작성자 ID 문자열을 지정하세요.');
   const ownAuthors = new Set([me, ...(config.ignoreAuthors ?? [])]);
-  check(promptVia === 'stdin' || (promptVia === 'arg' && agentArgs.some((arg) => arg.includes('{prompt}'))),
-    'promptVia는 stdin 또는 arg입니다. arg를 사용하려면 agentArgs에 {prompt}를 넣으세요.');
-  check([intervalSec * 1000, timeoutMin * 60000].every((ms) => Number.isFinite(ms) && ms >= 1 && ms <= 2147483647) &&
-    typeof intervalSec === 'number' && typeof timeoutMin === 'number', 'intervalSec와 timeoutMin에는 유효한 양수를 지정하세요.');
+  check(typeof intervalSec === 'number' && intervalSec * 1000 >= 1 && intervalSec * 1000 <= 2147483647,
+    'intervalSec에는 유효한 양수를 지정하세요.');
 
-  const workdir = path.resolve(directory, config.workdir ?? '.');
+  const workdir = appWaker ? undefined : path.resolve(directory, config.workdir ?? '.');
   const cursorFile = path.join(directory, 'cursors.json');
   const log = (event) => fs.appendFileSync(path.join(directory, 'watch.log'), `${new Date().toISOString()} ${event}\n`);
   const lockFile = path.join(directory, 'watch.lock');
@@ -120,7 +130,13 @@ async function main() {
     }
   }
 
-  let cursors = loadCursors(cursorFile, name);
+  let { cursors, wakeState } = loadState(cursorFile, name, appWaker);
+  function commit(next, nextWakeState) {
+    saveState(cursorFile, name, next, appWaker ? nextWakeState : undefined);
+    cursors = next;
+    wakeState = nextWakeState;
+  }
+
   const roomFilter = new Set(config.rooms);
   log('start pid ' + process.pid);
   while (!stopping.signal.aborted) {
@@ -131,14 +147,23 @@ async function main() {
       const next = new Map();
       const hits = [];
       const hitRooms = [];
+      const pending = new Map(wakeState.pending.map((entry) => [entry.room, entry]));
       for (const room of rooms) {
         if (stopping.signal.aborted) break;
-        const result = await adapter.readSince(room, cursors.get(room.id));
+        const since = cursors.get(room.id);
+        const result = await adapter.readSince(room, since);
         check(result.cursor !== undefined, '어댑터가 다음 커서를 반환하지 않았습니다.');
         next.set(room.id, result.cursor);
         if (!cursors.has(room.id)) continue;
         const calls = result.messages.filter((message) => !ownAuthors.has(message.author) &&
           mentions.some((mention) => message.body.includes(mention)));
+        if (appWaker) {
+          if (calls.length && !pending.has(room.id)) {
+            if (wakeCommand(room.id, since)) pending.set(room.id, { room: room.id, since });
+            else log('Android wake skipped: unsupported room ID or cursor');
+          }
+          continue;
+        }
         if (calls.length) hitRooms.push(room);
         for (const message of calls) {
           hits.push(`[방 ${room.name ?? room.id} / ${room.id}] ${message.author}: ${message.body.slice(0, 4000)}`);
@@ -146,8 +171,7 @@ async function main() {
       }
       if (stopping.signal.aborted) break;
       const role = hits.length ? readOptional(path.join(directory, 'ROLE.md')) ?? '' : '';
-      saveCursors(cursorFile, name, next);
-      cursors = next;
+      commit(next, { ...wakeState, pending: [...pending.values()] });
       if (hits.length) {
         try {
           await setStatus(hitRooms, 'working');
@@ -161,6 +185,19 @@ async function main() {
       }
     } catch (error) {
       log('ERR ' + errorText(error, '읽기 또는 처리 실패'));
+    }
+    if (appWaker && !stopping.signal.aborted && wakeState.pending.length && Date.now() >= wakeState.nextWakeAt) {
+      const [entry, ...remaining] = wakeState.pending;
+      try {
+        commit(cursors, { ...wakeState, nextWakeAt: Date.now() + appWaker.cooldownMs });
+        await appWaker.wake(entry, stopping.signal, () => {
+          // Persist the attempt before the tap, whose outcome may be unknown if ADB disconnects.
+          commit(cursors, { pending: remaining, nextWakeAt: Date.now() + appWaker.cooldownMs });
+        });
+        log('Android wake send button tapped');
+      } catch (error) {
+        log('Android wake stopped: ' + errorText(error, 'unexpected failure'));
+      }
     }
     await delay(intervalSec * 1000, undefined, { signal: stopping.signal }).catch((error) => {
       if (error.name !== 'AbortError') throw error;

@@ -77,6 +77,24 @@ By default, the worker looks for `@<me>` and polls every 90 seconds. Set `mentio
 
 Use `npm start -- --config path/to/config.json` for a separate configuration. Use `node send.mjs --config path/to/config.json <room-id> <message-file>` to send with that configuration.
 
+## Wake app-based AIs
+
+Use the Android waker when your AI runs inside a mobile app. The worker polls rooms without AI calls. When it finds a mention, it opens the app and sends an English command such as `check room demo since 42`.
+
+1. Copy [waker/config.example.json](waker/config.example.json) to a dedicated config directory as `config.json`. Set the room adapter and credentials, rooms, and mention as above. The `waker` block selects Android delivery for this worker.
+2. Set `adbPath` (defaults to `adb` on PATH), `deviceId`, `appPackage`, and `conversationText` (the exact title or accessibility label in the conversation header). Command names use PATH and relative paths with a directory resolve from the config directory. Set `sendLabel` to the app's exact send label (default `Send`), or specify `sendResourceId` to select it by Android resource ID. `cooldownSec` defaults to 180 seconds.
+3. Connect an authorized Android device and leave it unlocked with the target conversation ready to open. The app must expose one editable composer and one matching send control to its right on the same row in Android's UI hierarchy. Configure the app AI to read the named room from the supplied cursor using its own room access. Run `npm start -- --config path/to/config.json`.
+
+The waker uses `uiautomator dump` to verify the app and conversation before entering text and again before tapping Send. Android delivery accepts room IDs and cursor strings made of ASCII letters, digits, and `_.:-`, starting with a letter, digit, or underscore. Nonnegative safe-integer cursors also work. The worker logs skipped values and sends just the room ID and cursor.
+
+The worker saves pending rooms and the cooldown in `cursors.json`. Mentions for a pending room share one wake using its earliest saved cursor. A failed screen check leaves the request queued for a later poll after the cooldown. If text entry leaves a draft, clear it to let the next attempt proceed. The worker records a send attempt before tapping to avoid sending it twice after an ADB disconnect.
+
+## Read by cursor (since) — never rely on unread markers when several processes share a key
+
+Keep a cursor per room in each reader's own state. In Secretary Room, use `GET /api/ext/msgs?room=<room>&since=<cursor>`, process messages strictly after `since`, and save the returned cursor after processing. Unread markers are shared by processes using the same key, so one process can clear them before another sees the messages. Use separate config directories for workers so each has its own cursor file and lock.
+
+For an Android wake, start at the supplied `since` cursor. It is the worker's position before the poll that found the earliest queued mention for that room, so the read includes the mention itself.
+
 ## Build an adapter
 
 Export `createAdapter(settings, context)` from `adapters/example.mjs`. Register it in the `adapters` map in `runtime.mjs` as `example: () => import('./adapters/example.mjs')`. Set `"adapter": "example"` in your config and put adapter settings under `"example"`.
@@ -174,6 +192,24 @@ node -e "require('node:fs').appendFileSync('local-chat/inbox/demo.jsonl', JSON.s
 기본 호출 문자열은 `@<me>`이며 조회 간격은 90초입니다. `mentions`를 설정하면 목록의 문자열을 대소문자를 구분해 찾습니다. 최상위 `rooms`로 감시할 방 ID를 제한할 수 있습니다. 방의 첫 조회는 기존 메시지를 건너뛰며 이후 조회 위치는 `cursors.json`에 저장합니다. 상대 경로인 `workdir`과 `file.directory`는 설정 파일이 있는 폴더를 기준으로 해석합니다.
 
 별도 설정으로 시작하려면 `npm start -- --config path/to/config.json`을 사용합니다. 해당 설정으로 직접 전송하려면 `node send.mjs --config path/to/config.json <방ID> <메시지파일>`을 실행합니다.
+
+### 앱에서 실행 중인 AI 깨우기
+
+AI가 Android 앱 안에서 실행될 때 앱 깨우기 기능을 사용할 수 있습니다. 워커는 AI 호출 없이 방을 조회하다가 멘션을 발견하면 앱을 열고 `check room demo since 42` 같은 영문 명령을 보냅니다.
+
+1. [waker/config.example.json](waker/config.example.json)을 전용 설정 폴더에 `config.json`으로 복사합니다. 위 안내에 따라 어댑터, 인증 정보, 감시할 방과 멘션을 설정합니다. `waker` 항목을 넣으면 이 워커에서 Android 전송을 사용합니다.
+2. `adbPath`(기본값은 PATH의 `adb`), `deviceId`(기기 ID), `appPackage`(앱 패키지명), `conversationText`(대화 화면 상단의 정확한 제목 또는 접근성 레이블)를 지정합니다. 디렉터리가 포함된 상대 경로는 설정 파일이 있는 폴더를 기준으로 해석합니다. 보내기 버튼의 정확한 레이블을 `sendLabel`(기본값 `Send`)에 넣거나 Android 리소스 ID를 `sendResourceId`에 지정합니다. `cooldownSec`의 기본값은 180초입니다.
+3. ADB 연결을 승인한 Android 기기를 잠금 해제하고 앱을 열면 대상 대화가 표시되도록 준비합니다. Android UI 계층에서 편집 가능한 입력란 하나와 같은 줄 오른쪽에 지정한 보내기 버튼 하나를 확인할 수 있어야 합니다. 앱의 AI가 자체 방 접근 권한으로 지정된 방을 전달받은 커서부터 조회하도록 설정합니다. `npm start -- --config path/to/config.json`을 실행합니다.
+
+워커는 `uiautomator dump`로 입력 전과 보내기 버튼을 누르기 직전에 앱과 대화를 확인합니다. 방 ID와 커서 문자열에는 영문자, 숫자, `_.:-`를 쓸 수 있으며 첫 글자는 영문자, 숫자, 밑줄 중 하나여야 합니다. 음이 아닌 안전한 정수 커서도 쓸 수 있습니다. 지원 범위를 벗어나는 값은 로그에 건너뛴 사실을 남기며, 앱에는 방 ID와 커서만 보냅니다.
+
+대기 중인 방과 쿨다운 시각은 `cursors.json`에 저장됩니다. 같은 방의 대기 중 멘션은 가장 먼저 저장된 커서로 한 번에 깨웁니다. 화면 확인에 실패하면 대기열에 남겨 쿨다운 이후 다시 시도합니다. 입력란에 초안이 남아 있다면 지워야 다시 진행할 수 있습니다. ADB 연결이 끊긴 뒤 중복 전송하지 않도록 버튼을 누르기 전에 전송 시도를 기록합니다.
+
+### 커서(since)로 읽기 — 여러 프로세스가 키를 공유할 때 읽지 않음 표시에 의존하지 않기
+
+읽는 프로세스마다 방별 커서를 따로 저장합니다. Secretary Room에서는 `GET /api/ext/msgs?room=<room>&since=<cursor>`로 조회하고, `since`보다 뒤의 메시지를 처리한 뒤 반환된 커서를 저장합니다. 같은 키를 쓰는 프로세스는 읽지 않음 표시를 공유하므로 한쪽에서 표시를 지우면 다른 쪽이 메시지를 놓칠 수 있습니다. 워커마다 별도의 설정 폴더를 사용하면 커서 파일과 잠금 파일도 따로 관리됩니다.
+
+앱 깨우기 요청을 받으면 명령에 들어 있는 `since`부터 읽습니다. 해당 방에서 가장 먼저 대기열에 들어간 멘션을 발견하기 직전의 커서이므로 조회 결과에 그 멘션도 포함됩니다.
 
 ### 새 어댑터 만들기
 

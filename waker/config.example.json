@@ -1,0 +1,17 @@
+{
+  "adapter": "secretary-room",
+  "secretary-room": {
+    "base": "https://rooms.example.com"
+  },
+  "rooms": ["demo"],
+  "me": "app-assistant",
+  "intervalSec": 30,
+  "waker": {
+    "adbPath": "C:/example/platform-tools/adb.exe",
+    "deviceId": "EXAMPLE-DEVICE",
+    "appPackage": "com.example.assistant",
+    "conversationText": "Room Assistant",
+    "sendLabel": "Send",
+    "cooldownSec": 180
+  }
+}

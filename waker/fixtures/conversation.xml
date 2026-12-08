@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" package="com.example.assistant" bounds="[0,0][1080,1920]">
+    <node class="android.widget.TextView" package="com.example.assistant" text="Room &amp; Assistant" bounds="[100,50][400,120]" />
+    <node class="android.widget.EditText" package="com.example.assistant" text="Message" hint="Message" enabled="true" focused="true" bounds="[50,1200][870,1300]" />
+    <node class="android.widget.ImageButton" package="com.example.assistant" resource-id="com.example.assistant:id/send" enabled="true" clickable="true" bounds="[900,1200][1000,1300]">
+      <node class="android.widget.ImageView" package="com.example.assistant" content-desc="Send" bounds="[920,1220][980,1280]" />
+    </node>
+  </node>
+</hierarchy>
