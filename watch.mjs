@@ -25,7 +25,9 @@ function loadState(file, name, appWaker) {
   if (data.version === 1) {
     check(data.cursors && typeof data.cursors === 'object' && !Array.isArray(data.cursors), 'cursors.json 형식이 올바르지 않습니다.');
     const wakeState = (appWaker && data.adapter === name ? data.waker : undefined) ?? emptyWakeState;
-    check(Array.isArray(wakeState.pending) && wakeState.pending.every((entry) => wakeCommand(entry?.room, entry?.since)) &&
+    check(Array.isArray(wakeState.pending) && wakeState.pending.every((entry) =>
+      wakeCommand(entry?.room, entry?.since) &&
+      (entry?.target === undefined || (typeof entry.target === 'string' && entry.target.trim().length > 0))) &&
       Number.isSafeInteger(wakeState.nextWakeAt) && wakeState.nextWakeAt >= 0, 'Invalid waker state in cursors.json.');
     return { cursors: new Map(data.adapter === name ? Object.entries(data.cursors) : []), wakeState };
   }
@@ -138,6 +140,9 @@ async function main() {
   }
 
   const roomFilter = new Set(config.rooms);
+  const recentMessages = new Map();
+  const pendingContext = new Map();
+  const pendingKey = (entry) => `${entry.target ?? ''}::${entry.room}`;
   log('start pid ' + process.pid);
   while (!stopping.signal.aborted) {
     try {
@@ -147,7 +152,7 @@ async function main() {
       const next = new Map();
       const hits = [];
       const hitRooms = [];
-      const pending = new Map(wakeState.pending.map((entry) => [entry.room, entry]));
+      const pending = new Map(wakeState.pending.map((entry) => [pendingKey(entry), entry]));
       for (const room of rooms) {
         if (stopping.signal.aborted) break;
         const since = cursors.get(room.id);
@@ -155,15 +160,37 @@ async function main() {
         check(result.cursor !== undefined, '어댑터가 다음 커서를 반환하지 않았습니다.');
         next.set(room.id, result.cursor);
         if (!cursors.has(room.id)) continue;
-        const calls = result.messages.filter((message) => !ownAuthors.has(message.author) &&
-          mentions.some((mention) => message.body.includes(mention)));
+        const prior = recentMessages.get(room.id) ?? [];
+        const batch = result.messages.map((message) => ({ author: message.author, body: message.body }));
+        const combined = [...prior, ...batch];
         if (appWaker) {
-          if (calls.length && !pending.has(room.id)) {
-            if (wakeCommand(room.id, since)) pending.set(room.id, { room: room.id, since });
-            else log('Android wake skipped: unsupported room ID or cursor');
+          const matchedTargets = appWaker.selectTargetsForMessages(room.id, result.messages, ownAuthors, mentions);
+          for (const { target, calls } of matchedTargets) {
+            const entry = target ? { room: room.id, since, target } : { room: room.id, since };
+            const key = pendingKey(entry);
+            if (!pending.has(key)) {
+              if (wakeCommand(room.id, since)) {
+                pending.set(key, entry);
+                const firstCall = calls[0];
+                const batchIndex = result.messages.indexOf(firstCall);
+                const callOffset = prior.length + (batchIndex >= 0 ? batchIndex : 0);
+                pendingContext.set(key, {
+                  roomName: room.name,
+                  calls: calls.map((message) => ({ author: message.author, body: message.body })),
+                  before: combined.slice(Math.max(0, callOffset - 3), callOffset),
+                  messages: combined.slice(-20),
+                });
+              } else {
+                log('Android wake skipped: unsupported room ID or cursor');
+              }
+            }
           }
+          if (batch.length) recentMessages.set(room.id, combined.slice(-20));
           continue;
         }
+        if (batch.length) recentMessages.set(room.id, combined.slice(-20));
+        const calls = result.messages.filter((message) => !ownAuthors.has(message.author) &&
+          mentions.some((mention) => message.body.includes(mention)));
         if (calls.length) hitRooms.push(room);
         for (const message of calls) {
           hits.push(`[방 ${room.name ?? room.id} / ${room.id}] ${message.author}: ${message.body.slice(0, 4000)}`);
@@ -188,10 +215,13 @@ async function main() {
     }
     if (appWaker && !stopping.signal.aborted && wakeState.pending.length && Date.now() >= wakeState.nextWakeAt) {
       const [entry, ...remaining] = wakeState.pending;
+      const key = pendingKey(entry);
+      const wakeEntry = { ...entry, ...(pendingContext.get(key) ?? {}) };
       try {
         commit(cursors, { ...wakeState, nextWakeAt: Date.now() + appWaker.cooldownMs });
-        await appWaker.wake(entry, stopping.signal, () => {
+        await appWaker.wake(wakeEntry, stopping.signal, () => {
           // Persist the attempt before the tap, whose outcome may be unknown if ADB disconnects.
+          pendingContext.delete(key);
           commit(cursors, { pending: remaining, nextWakeAt: Date.now() + appWaker.cooldownMs });
         });
         log('Android wake send button tapped');

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" package="com.example.pickle" bounds="[0,0][1080,1920]">
+    <node class="android.widget.LinearLayout" package="com.example.pickle" bounds="[0,0][1080,220]">
+      <node class="android.widget.TextView" package="com.example.pickle" text="피클 AI" bounds="[120,40][480,110]" />
+      <node class="android.widget.TextView" package="com.example.pickle" text="AI 어시스턴트 · 온라인" bounds="[120,120][600,180]" />
+    </node>
+    <node class="android.widget.EditText" package="com.example.pickle" text="메시지를 입력하세요" hint="메시지를 입력하세요" showing-hint-text="true" enabled="true" focused="true" bounds="[40,1740][880,1860]" />
+    <node class="android.widget.ImageButton" package="com.example.pickle" resource-id="com.example.pickle:id/btn_send" content-desc="보내기" enabled="true" clickable="true" bounds="[900,1740][1040,1860]" />
+  </node>
+</hierarchy>

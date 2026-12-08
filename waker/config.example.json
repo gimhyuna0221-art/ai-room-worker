@@ -7,11 +7,29 @@
   "me": "app-assistant",
   "intervalSec": 30,
   "waker": {
-    "adbPath": "C:/example/platform-tools/adb.exe",
-    "deviceId": "EXAMPLE-DEVICE",
-    "appPackage": "com.example.assistant",
-    "conversationText": "Room Assistant",
-    "sendLabel": "Send",
-    "cooldownSec": 180
+    "adbPath": "adb",
+    "deviceId": "127.0.0.1:5555",
+    "contextMode": "compact",
+    "koreanInput": "auto",
+    "cooldownSec": 180,
+    "defaultTarget": "assistant",
+    "targets": {
+      "assistant": {
+        "mentions": ["@app-assistant", "@피클"],
+        "appPackage": "com.example.assistant",
+        "conversationText": "Room Assistant",
+        "verifyText": "AI Assistant",
+        "sendLabel": "Send",
+        "contextMode": "compact"
+      },
+      "whatsapp-ai": {
+        "mentions": ["@wa-ai"],
+        "appPackage": "com.whatsapp",
+        "conversationText": "My AI Contact",
+        "verifyText": ["My AI Contact"],
+        "sendLabel": "Send",
+        "contextMode": "signal"
+      }
+    }
   }
 }

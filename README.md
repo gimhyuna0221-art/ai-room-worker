@@ -178,13 +178,52 @@ On Windows, if a Node-based CLI is installed only as a `.cmd` wrapper, `node set
 
 > **Note:** Default support covers Web/API and cloud AIs, and messenger-based AIs can be woken from the cloud via official APIs (`WAKE_MODE = "messenger"`). Use this optional advanced path only for **app-only AIs** with no API, web, or messenger path. It requires a PC plus either a spare Android phone or an Android emulator (`adb`), and you must check the target app's Terms of Service before automating UI interactions.
 
-When enabled via the `waker` block in `config.json`, the local worker polls rooms with zero AI calls and sends an English wake command (`check room demo since 42`) into the target Android app over `adb`:
+When enabled via the `waker` block in `config.json`, the local worker polls rooms with zero AI calls and wakes target Android apps over `adb`:
 
 1. Copy [waker/config.example.json](waker/config.example.json) to a dedicated config directory as `config.json` and fill in your adapter, rooms, and mentions.
-2. Set `adbPath` (default `adb`), `deviceId`, `appPackage`, `conversationText` (exact header title/label), `sendLabel` (default `Send`) or `sendResourceId`, and `cooldownSec` (default `180`).
-3. Connect an unlocked, authorized Android device (or PC Android emulator) with the target conversation ready. Run `npm start -- --config path/to/config.json`.
+2. Configure `adbPath` (default `adb`), `deviceId`, `contextMode` (`"signal"` | `"compact"` default | `"full"`), `koreanInput` (`"auto"` default | `"clipboard"` | `"adbkeyboard"`), `cooldownSec` (default `180`), and single-target or per-target `targets` (`appPackage`, `conversationText`, optional `verifyText`, `sendLabel` / `sendResourceId`, `mentions`).
+3. Connect an unlocked, authorized Android device (or emulator/Redroid) with the target conversation ready. Run `npm start -- --config path/to/config.json`.
 
-The waker verifies the app and conversation via `uiautomator dump` before entering text and again before tapping Send, accepts safe ASCII room IDs/cursors (`[A-Za-z0-9_][A-Za-z0-9_.:-]*` or nonnegative safe integers), and persists pending rooms and cooldown in `cursors.json`.
+- **Context delivery (`contextMode`)**: `"signal"` sends only `check room <room> since <cursor>`; `"compact"` *(default)* sends a 1-line summary of the preceding 2–3 messages + the full calling message + `"더 필요하면 since <cursor> 읽기"`; `"full"` sends recent messages in full (capped for safety).
+- **Korean / Unicode input**: Tries clipboard paste (`cmd clipboard set-text` + `KEYCODE_PASTE`) and falls back to **ADBKeyboard** (`ADB_INPUT_B64`); if both fail, stops safely before tapping Send and prints setup guidance.
+- **Safety checks**: Verifies `appPackage`, `conversationText`, optional `verifyText`, empty composer, entered text, and send button via `uiautomator dump` before tapping Send, and persists pending rooms and cooldown in `cursors.json`.
+
+### All-in-One Oracle Cloud ARM Server (Experimental)
+
+![Status: Experimental / Unverified (검증 안 됨)](https://img.shields.io/badge/status-experimental%20%2F%20%EA%B2%80%EC%A6%9D%20%EC%95%88%20%EB%90%A8-orange)
+
+Run everything on a single **Oracle Cloud Always Free ARM64 VM** (Ampere A1) — see [deploy/oracle/README.md](deploy/oracle/README.md), [deploy/oracle/setup.sh](deploy/oracle/setup.sh), and [deploy/oracle/docker-compose.yml](deploy/oracle/docker-compose.yml):
+
+```text
++-----------------------------------------------------------------------+
+|            Oracle Cloud Always Free ARM64 VM (Ubuntu)                 |
+|                                                                       |
+|  Chat Room <---(poll / send, 0 idle AI tokens)---+                    |
+|                                                  v                    |
+|                                     +------------------------+        |
+|                                     | (1) ai-room-worker     |        |
+|                                     |     watch.mjs          |        |
+|                                     +----+--------------+----+        |
+|                         spawn on mention |              | local adb   |
+|                                          v              | 127.0.0.1   |
+|                          +-------------------+          | :5555       |
+|                          | (2) CLI AIs       |          v             |
+|                          | claude / codex /  |  +-------------------+ |
+|                          | gemini            |  | (3) Docker Redroid| |
+|                          +-------------------+  |  ARM64 Android    | |
+|                                                 |  App AI (Pickle,  | |
+|   Local Browser <--- SSH tunnel (:8000) ------> |  Muse...) &       | |
+|     (ws-scrcpy, first-time login only)          |  Messenger AI     | |
+|                                                 +-------------------+ |
++-----------------------------------------------------------------------+
+```
+
+> **Caution (Experimental / Unverified):**
+> - **Not end-to-end verified**: Scripts and Docker config are experimental (`검증 안 됨`) and should be tested carefully on your own VM.
+> - **WhatsApp 1 number = 1 device**: Logging into WhatsApp on Redroid with your primary phone number **logs out your existing physical phone**.
+> - **Account ban / suspension risk**: Virtual Android containers (Redroid/emulators) and UI automation (`adb`) can trigger anti-abuse detection and lead to **account bans**.
+> - **App Terms of Service**: Check each app's ToS (Pickle, Muse, WhatsApp, etc.) before automating UI; prefer official APIs / webhooks when available.
+> - **ARM64 compatibility & No GMS**: Stock Redroid has **no Google Mobile Services (GMS)**, Play Store, or Play Integrity / SafetyNet; GMS-dependent or x86-only apps will not run.
 
 ### Which AI can be woken? (No spare phone guide)
 
@@ -395,13 +434,51 @@ Windows에서 Node 기반 CLI가 `.cmd` 래퍼로만 설치되어 있으면 `nod
 
 > **안내:** 웹훅/API가 있는 AI는 기본 지원하며, 메신저 속 AI도 공식 API로 클라우드에서 깨울 수 있습니다(`WAKE_MODE = "messenger"`). API·웹·메신저 경로가 전혀 없는 **앱 전용 AI**인 경우에만 이 고급 기능을 사용하세요. 켜져 있는 PC와 별도 안드로이드 기기(공기계) 또는 PC 에뮬레이터(`adb`)가 필요하며, 대상 앱의 자동화 금지 이용약관을 반드시 먼저 확인해야 합니다.
 
-`config.json`에 `waker` 블록을 넣으면 로컬 워커가 AI 호출 없이 방을 조회하다가 멘션을 발견할 때 `adb`로 앱을 열고 `check room demo since 42` 명령을 입력합니다.
+`config.json`에 `waker` 블록을 넣으면 로컬 워커가 AI 호출 없이 방을 조회하다가 멘션을 발견할 때 `adb`로 대상 Android 앱을 깨웁니다.
 
 1. [waker/config.example.json](waker/config.example.json)을 전용 설정 폴더에 `config.json`으로 복사하고 어댑터·방·멘션을 설정합니다.
-2. `adbPath`(기본값 `adb`), `deviceId`, `appPackage`, `conversationText`(대화 상단 제목/접근성 레이블), `sendLabel`(기본값 `Send`) 또는 `sendResourceId`, `cooldownSec`(기본값 `180`)을 지정합니다.
-3. ADB를 승인한 잠금 해제 안드로이드 기기(또는 PC 에뮬레이터)를 연결하고 `npm start -- --config path/to/config.json`을 실행합니다.
+2. `adbPath`(기본값 `adb`), `deviceId`, `contextMode`(`"signal"` | `"compact"` 기본값 | `"full"`), `koreanInput`(`"auto"` 기본값 | `"clipboard"` | `"adbkeyboard"`), `cooldownSec`(기본값 `180`), 그리고 단일 또는 대상별 `targets`(`appPackage`, `conversationText`, 선택 `verifyText`, `sendLabel` / `sendResourceId`, `mentions`)를 지정합니다.
+3. ADB를 승인한 잠금 해제 안드로이드 기기(또는 에뮬레이터/Redroid)를 연결하고 `npm start -- --config path/to/config.json`을 실행합니다.
 
-워커는 입력 전과 전송 직전에 `uiautomator dump`로 앱과 대화 화면을 검증하고, 안전한 ASCII 방 ID·커서만 허용하며, 대기열과 쿨다운을 `cursors.json`에 저장합니다.
+- **맥락 전달 모드 (`contextMode`)**: `"signal"`은 신호만(`check room <room> since <cursor>`), `"compact"`*(기본값)*는 앞 2~3줄 한 줄 요약 + 부른 글 전체 + `"더 필요하면 since <cursor> 읽기"`, `"full"`은 최근 대화를 통째로 전달합니다.
+- **한국어 입력**: 클립보드 붙여넣기(`cmd clipboard set-text` + `KEYCODE_PASTE`)를 먼저 시도하고 안 되면 **ADBKeyboard**(`ADB_INPUT_B64`)로 자동 전환하며, 둘 다 실패하면 전송하지 않고 설치·해결 안내를 출력합니다.
+- **안전 검증**: 입력 전과 전송 직전에 `uiautomator dump`로 `appPackage`·`conversationText`·`verifyText`·입력창 텍스트·전송 버튼을 검증하고 대기열과 쿨다운을 `cursors.json`에 저장합니다.
+
+#### 올인원 오라클 서버 (실험적)
+
+![상태: 검증 안 됨 (experimental)](https://img.shields.io/badge/status-experimental%20%2F%20%EA%B2%80%EC%A6%9D%20%EC%95%88%20%EB%90%A8-orange)
+
+**Oracle Cloud Always Free ARM64 VM** 한 대에 ①워커 ②CLI AI(`claude`/`codex`/`gemini`) ③도커 Redroid 가상 안드로이드 폰(앱 AI·메신저 AI)을 모두 올려 같은 VM의 `adb`로 깨우는 실험적 구성입니다. 자세한 단계별 안내는 [deploy/oracle/README.md](deploy/oracle/README.md)를 참고하세요.
+
+```text
++-----------------------------------------------------------------------+
+|           Oracle Cloud Always Free ARM64 VM (Ubuntu ARM)              |
+|                                                                       |
+|  채팅방 <---(방 감시 / 답장, 대기 토큰 0)-------+                     |
+|                                                 v                     |
+|                                    +-------------------------+        |
+|                                    | (1) 워커 ai-room-worker |        |
+|                                    |     watch.mjs           |        |
+|                                    +----+---------------+----+        |
+|                      멘션 시 바로 실행  |               | 같은 VM adb |
+|                                         v               | 127.0.0.1   |
+|                         +--------------------+          | :5555       |
+|                         | (2) CLI AI         |          v             |
+|                         | claude / codex /   |  +-------------------+ |
+|                         | gemini             |  | (3) 도커 Redroid  | |
+|                         +--------------------+  |  ARM64 가상 폰    | |
+|                                                 |  앱 AI(피클·뮤즈) | |
+|   내 PC 브라우저 <--- SSH 터널 (:8000) -------> |  메신저 AI(왓츠앱)| |
+|     (첫 로그인용 ws-scrcpy, 완료 후 종료)       +-------------------+ |
++-----------------------------------------------------------------------+
+```
+
+> **주의 (검증 안 됨 / Experimental):**
+> - **검증 안 됨 (`experimental`)**: 실제 오라클 ARM VM·Redroid·개별 앱 조합의 실전 검증이 아직 끝나지 않았습니다.
+> - **왓츠앱 한 번호 = 한 기기 (기존 폰 로그아웃됨)**: 주 전화번호로 Redroid의 WhatsApp에 로그인하면 **기존 실제 스마트폰이 로그아웃**됩니다.
+> - **가상 기기·자동화 감지 시 계정 정지 위험**: Redroid 같은 가상 기기와 `adb` UI 자동화가 감지되면 서비스에서 **계정이 정지**될 수 있습니다.
+> - **앱 약관**: 피클·뮤즈·왓츠앱 등 대상 앱의 에뮬레이터·자동화 금지 약관을 반드시 먼저 확인하고, 공식 API·웹훅이 있으면 우선 사용하세요.
+> - **ARM 호환 · GMS 없음**: 기본 Redroid는 **GMS(Google Mobile Services)**·Play 스토어·Play Integrity가 없는 AOSP이므로 GMS 필수 앱이나 x86 전용 앱은 동작하지 않습니다.
 
 #### AI 유형별 깨우기 비교표 (공기계 없을 때 참고)
 

@@ -40,7 +40,7 @@ function center({ left, top, right, bottom }) {
   return [Math.floor((left + right) / 2), Math.floor((top + bottom) / 2)];
 }
 
-export function readConversation(xml, { appPackage, conversationText, sendLabel, sendResourceId }) {
+export function readConversation(xml, { appPackage, conversationText, verifyText, sendLabel, sendResourceId }) {
   const tree = readNodes(xml);
   const root = tree[0];
   if (root?.package !== appPackage || !root.rect || tree.slice(1).some((node) => !node.parent)) return undefined;
@@ -53,6 +53,17 @@ export function readConversation(xml, { appPackage, conversationText, sendLabel,
     node.rect.bottom <= headerBottom &&
     [node.text, node['content-desc']].some((label) => label?.trim() === conversationText));
   if (headers.length !== 1) return undefined;
+
+  const verifyList = verifyText === undefined
+    ? []
+    : (Array.isArray(verifyText) ? verifyText : [verifyText]);
+  if (verifyList.length) {
+    const nonEditNodes = nodes.filter((node) => node.class !== 'android.widget.EditText');
+    const verified = verifyList.every((expected) => nonEditNodes.some((node) =>
+      (typeof node.text === 'string' && node.text.includes(expected)) ||
+      (typeof node['content-desc'] === 'string' && node['content-desc'].includes(expected))));
+    if (!verified) return undefined;
+  }
 
   const fields = nodes.filter((node) => node.class === 'android.widget.EditText' && node.enabled === 'true');
   if (fields.length !== 1 || fields[0].text === undefined) return undefined;

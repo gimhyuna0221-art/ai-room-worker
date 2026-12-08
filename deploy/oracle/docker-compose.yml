@@ -1,0 +1,23 @@
+# Experimental / Unverified — All-in-One Oracle Cloud Always Free ARM VM
+# Redroid (ARM64 Android in Docker) for ai-room-worker ADB waker.
+#
+# Official Redroid docs: https://github.com/remote-android/redroid-doc
+# Security: ADB is bound strictly to 127.0.0.1:5555 (same-VM access only).
+# Never expose port 5555 on 0.0.0.0 or in Oracle Cloud VCN Security Lists.
+
+services:
+  redroid:
+    image: ${REDROID_IMAGE:-redroid/redroid:12.0.0-latest}
+    container_name: ai-room-redroid
+    privileged: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5555:5555"
+    volumes:
+      - ./data/redroid:/data
+    command:
+      - androidboot.redroid_width=1080
+      - androidboot.redroid_height=1920
+      - androidboot.redroid_dpi=480
+      - androidboot.redroid_fps=30
+      - androidboot.redroid_gpu_mode=guest
