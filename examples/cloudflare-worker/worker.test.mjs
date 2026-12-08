@@ -382,7 +382,7 @@ test('Messenger adapter: Twilio SMS sends form-urlencoded message with Basic Aut
     return jsonResponse({ sid: 'SM00000000000000000000000000000000' }, 201);
   };
 
-  const sid = 'AC_TEST_SID_PLACEHOLDER';
+  const sid = 'AC' + '0'.repeat(32);
   const sms = createSms(
     {
       TWILIO_ACCOUNT_SID: sid,
