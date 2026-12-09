@@ -40,6 +40,7 @@ export function detectAppOnlyAiTargets(config) {
   if (typeof config.agent === 'string') candidates.push(config.agent);
   if (typeof config.appPackage === 'string') candidates.push(config.appPackage);
   if (typeof config.target === 'string') candidates.push(config.target);
+  if (typeof config.targetAi === 'string') candidates.push(config.targetAi);
 
   const matched = [];
   for (const ai of APP_ONLY_AI_MATCHERS) {
@@ -50,6 +51,9 @@ export function detectAppOnlyAiTargets(config) {
   if (!matched.length && typeof config.appPackage === 'string' && config.appPackage.trim()) {
     const pkg = config.appPackage.trim();
     matched.push({ nameKo: `앱(${pkg})`, nameEn: `app (${pkg})` });
+  }
+  if (!matched.length && config.appOnly === true) {
+    matched.push({ nameKo: '앱 전용 AI', nameEn: 'app-only AI' });
   }
   return matched;
 }
@@ -62,7 +66,11 @@ export function checkAppOnlyWaker(config) {
     !Array.isArray(config.waker) &&
     Object.keys(config.waker).length > 0,
   );
-  if (hasWaker) return undefined;
+  const hasOracle = Boolean(
+    config.oracle === true ||
+    (config.oracle && typeof config.oracle === 'object' && !Array.isArray(config.oracle) && Object.keys(config.oracle).length > 0),
+  );
+  if (hasWaker || hasOracle) return undefined;
 
   const detected = detectAppOnlyAiTargets(config);
   if (!detected.length) return undefined;
@@ -71,13 +79,14 @@ export function checkAppOnlyWaker(config) {
   const namesEn = detected.map((ai) => ai.nameEn).join(', ');
   return {
     id: 'waker',
-    status: 'warn',
-    titleKo: '앱 전용 AI 깨우기 설정 (waker)',
-    titleEn: 'App-only AI waker configuration',
-    detailKo: `앱 전용 AI(${namesKo})가 대상으로 보이지만 config.json에 waker가 설정되어 있지 않습니다. 클라우드·API·메신저 경로로는 깨울 수 없습니다.`,
-    detailEn: `App-only AI target (${namesEn}) detected, but \`waker\` is not configured in config.json. Cloud, API, and messenger paths cannot wake app-only AIs.`,
-    fixKo: 'waker/config.example.json을 참고해 config.json에 waker 블록(예: Pickle은 appPackage "com.pickle.client", verifyText, contextMode "compact")을 추가하고 안드로이드 기기·에뮬레이터 또는 오라클 가상폰(deploy/oracle/README.md)의 adb에 연결하세요.',
-    fixEn: 'Add a `waker` block to config.json based on waker/config.example.json (e.g. for Pickle: appPackage "com.pickle.client", verifyText, contextMode "compact") and connect an Android phone, emulator, or Oracle Redroid virtual phone (deploy/oracle/README.md) over adb.',
+    status: 'fail',
+    required: true,
+    titleKo: '앱 전용 AI 필수 경로 설정 — 오류(필수) (waker/오라클)',
+    titleEn: 'App-only AI required path — Error (Required) (waker/Oracle)',
+    detailKo: `오류(필수): 앱 전용 AI(${namesKo})가 대상으로 설정되어 있지만 waker(안드로이드 폰) 또는 오라클 가상폰 설정이 없습니다. 클라우드(Cloudflare)·API·메신저 경로로는 깨울 수 없습니다.`,
+    detailEn: `Error (Required): App-only AI target (${namesEn}) is configured, but neither \`waker\` (Android phone) nor Oracle virtual phone is configured. Cloud (Cloudflare), API, and messenger paths cannot wake app-only AIs.`,
+    fixKo: '늘 켜진 안드로이드 폰이 있으면 waker/config.example.json을 참고해 config.json에 waker 블록(예: Pickle은 appPackage "com.pickle.client", verifyText, contextMode "compact")을 추가하세요. 늘 켜진 폰이 없으면 오라클 가상폰 경로(deploy/oracle/README.md — Experimental, 이 경우 필수)가 필수입니다. (설치 마법사: node setup.mjs)',
+    fixEn: 'If you have an always-on Android phone, add a `waker` block to config.json based on waker/config.example.json (e.g. for Pickle: appPackage "com.pickle.client", verifyText, contextMode "compact"). Without an always-on phone, the Oracle Redroid virtual phone path (deploy/oracle/README.md — Experimental, required in this case) is required. (Setup wizard: `node setup.mjs`)',
   };
 }
 
@@ -423,14 +432,14 @@ export async function runDoctor(options = {}) {
         : 'Check config.json syntax/fields and key.txt (or env vars), or rerun `node setup.mjs`.',
     });
     const fallbackConfig = kit?.config ?? (options.loadKit ? undefined : readRawConfigSafe(args));
-    const appOnlyWarning = checkAppOnlyWaker(fallbackConfig);
-    if (appOnlyWarning) results.push(appOnlyWarning);
+    const appOnlyError = checkAppOnlyWaker(fallbackConfig);
+    if (appOnlyError) results.push(appOnlyError);
     return { results, ok: false };
   }
 
-  // App-only AI target without waker warning
-  const appOnlyWarning = checkAppOnlyWaker(kit.config);
-  if (appOnlyWarning) results.push(appOnlyWarning);
+  // App-only AI target without waker/Oracle required error
+  const appOnlyError = checkAppOnlyWaker(kit.config);
+  if (appOnlyError) results.push(appOnlyError);
 
   // Optional ROLE.md & watch.lock checks
   const rolePath = path.join(kit.directory, 'ROLE.md');

@@ -3,7 +3,7 @@
 ![Status: Experimental / Unverified (검증 안 됨)](https://img.shields.io/badge/status-experimental%20%2F%20%EA%B2%80%EC%A6%9D%20%EC%95%88%20%EB%90%A8-orange)
 ![Platform: Oracle Always Free ARM64](https://img.shields.io/badge/Oracle%20Cloud-Always%20Free%20ARM64-F80000)
 
-> **Experimental / Unverified:** This all-in-one VM setup has **not been end-to-end verified** on a live Oracle Cloud VM yet. Treat all scripts and configs here as experimental starting points and verify each step on your own instance.
+> **Experimental / Unverified (Required when no always-on Android phone for app-only AIs):** This all-in-one VM setup has **not been end-to-end verified** on a live Oracle Cloud VM yet. Treat all scripts and configs here as experimental starting points and verify each step on your own instance. However, if your target AI is **app-only** (Pickle, Muse, etc.) and you do **not** have an always-on Android phone, this virtual phone path is **required** (not optional) — Cloudflare Workers alone cannot wake app-only AIs.
 
 [한국어](#한국어)
 
@@ -149,7 +149,7 @@ Context modes (`waker.contextMode`, default `"compact"`):
 
 ![상태: 검증 안 됨 (experimental)](https://img.shields.io/badge/status-experimental%20%2F%20%EA%B2%80%EC%A6%9D%20%EC%95%88%20%EB%90%A8-orange)
 
-> **검증 안 됨 (Experimental):** 이 올인원 오라클 서버 구성은 실제 Oracle Cloud ARM VM에서 **엔드투엔드 검증이 아직 끝나지 않은 실험적 기능**입니다. 각 명령과 설정은 직접 환경에 맞게 확인하며 적용하세요.
+> **검증 안 됨 (Experimental · 공기계 없을 때 앱 전용 AI 필수 경로):** 이 올인원 오라클 서버 구성은 실제 Oracle Cloud ARM VM에서 **엔드투엔드 검증이 아직 끝나지 않은 실험적 기능**입니다. 각 명령과 설정은 직접 환경에 맞게 확인하며 적용하세요. 단, 부를 AI가 **앱 전용(피클·뮤즈 등)**인데 늘 켜진 안드로이드 폰(공기계)이 없다면 이 경로는 선택이 아니라 **이 경우 필수**입니다(Cloudflare 클라우드만으로는 깨울 수 없습니다).
 
 **Oracle Cloud Always Free ARM VM** 한 대(Ampere A1, 최대 4 OCPU / 24 GB RAM)에 아래 세 가지를 함께 올려 PC·공기계 없이 24시간 운영할 수 있습니다.
 

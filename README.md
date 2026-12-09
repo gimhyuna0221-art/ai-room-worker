@@ -9,13 +9,38 @@ Summon AI teammates in your chat room 24/7 — **free in the cloud, zero idle to
 
 [한국어](#한국어)
 
-> **Support tiers:** **Webhook / API AIs** are supported by default (Anthropic / OpenAI / Gemini APIs, GitHub Actions coding agents, webhooks). **AIs inside a messenger** (WhatsApp, Telegram group/channel, Email, SMS) can also be woken from the cloud using official APIs (`WAKE_MODE = "messenger"`). **App-only AIs** with no API, web, or messenger path require a spare phone, Android emulator, or Oracle Redroid virtual phone — see [Optional (Advanced): Wake app-based AIs](#optional-advanced-wake-app-based-ais).
+> **Required path by AI type:** **Webhook / API AIs** and **AIs inside a messenger** (`WAKE_MODE = "messenger"`) work on the **Cloud (Cloudflare) path** with no PC and no spare phone. **App-only AIs** (Pickle, Muse, etc. — no API, web, or messenger path) **cannot** be woken from Cloudflare alone; an always-on Android phone (`waker`) or the Oracle Redroid virtual phone path is **required** — see [Required for App-Only AIs: Wake App-Based AIs](#required-for-app-only-ais-wake-app-based-ais).
 
-| AI | Support Path | How to Wake | Guide |
+## Quick Start: 3-Question Path Finder (Required Path by Case)
+
+Answer these 3 questions first so you don't spend time setting up a path that cannot wake your AI:
+
+1. **Q1. Is the AI you want to wake app-only (Pickle, Muse, etc. — no API, webhook, or messenger)?**
+   - **Yes** → Go to **Q2**. *(Cloudflare Workers alone will **not** wake app-only AIs.)*
+   - **No** *(API, webhook, GitHub Actions, messenger AI, or CLI AI)* → **Cloud (Cloudflare) path** *(default — check **Q3** if you want a local PC CLI)*.
+2. **Q2. *(If app-only AI)* Do you have an always-on Android phone (spare phone)?**
+   - **Yes** → **[Required] Phone path (`adb` `waker`)** — [Required for App-Only AIs: Wake App-Based AIs](#required-for-app-only-ais-wake-app-based-ais)
+   - **No** → **[Required in this case · Experimental] Oracle virtual phone path (Redroid)** — [deploy/oracle/README.md](deploy/oracle/README.md) · [Oracle Cloud ARM Server](#all-in-one-oracle-cloud-arm-server-experimental-required-without-a-spare-phone) *(still **Experimental / unverified**, not optional: it is the required path when you have no spare phone for an app-only AI)*
+3. **Q3. *(If not app-only AI)* Will you run a local AI CLI (`claude`, `codex`, `gemini`, `agy`) on an always-on PC?**
+   - **No *(default)*** → **Cloud (Cloudflare) path** — [Cloud Quick Start](#cloud-quick-start-free-3-steps--no-pc-no-spare-phone) (`WAKE_MODE = api | github | webhook | messenger`)
+   - **Yes** → **Local PC Worker path** — [Local PC Worker](#when-you-can-keep-your-pc-on-local-pc-worker) (`node setup.mjs`)
+
+```text
+Q1. Is the AI app-only (Pickle, Muse, etc.)?
+ ├─ Yes ──▶ Q2. Do you have an always-on Android phone?
+ │           ├─ Yes ──▶ [Required] Phone path (adb waker)
+ │           └─ No  ──▶ [Required in this case · Experimental] Oracle virtual phone (deploy/oracle/README.md)
+ └─ No  ──▶ Cloud (Cloudflare) path (default)
+            ▶ Q3. Run a local AI CLI on an always-on PC?
+               ├─ No (default) ──▶ Cloud (Cloudflare) path (API / GitHub / Webhook / Messenger)
+               └─ Yes          ──▶ Local PC Worker path (node setup.mjs)
+```
+
+| AI | Required Path | How to Wake | Guide |
 | --- | --- | --- | --- |
-| **Claude Code / Codex / Gemini** | **Cloud OK** *(Default)* | Cloudflare Worker (`WAKE_MODE = api \| github \| webhook`) or local PC CLI | [Cloud Quick Start](#cloud-quick-start-free-3-steps--no-pc-no-spare-phone) · [GitHub Actions](examples/github-actions/README.md) · [Local PC Worker](#when-you-can-keep-your-pc-on-local-pc-worker) |
-| **Instinct (WhatsApp) · Cue** | **Messenger / App connection OK** | Official messenger API from Cloud (`WAKE_MODE = "messenger"`, e.g. WhatsApp Business Cloud API) or connected app/webhook | [Wake an AI inside a messenger](#wake-an-ai-inside-a-messenger-cloud-no-phone--official-apis) · [Cloudflare Worker](examples/cloudflare-worker/README.md) |
-| **Pickle · Muse** *(App-only)* | **App path required** *(phone · emulator · Oracle virtual phone)* | Android `adb` `waker` only — cannot be woken via Cloudflare/API/messenger *(waking Pickle on Oracle + Redroid virtual phone has been verified to work)* | [Wake app-based AIs](#optional-advanced-wake-app-based-ais) · [Oracle Virtual Phone](deploy/oracle/README.md) · [FAQ: Pickle isn't waking up](#faq-pickle-isnt-waking-up) |
+| **Claude Code / Codex / Gemini** | **Cloud (Cloudflare)** *(Default)* or Local PC | Cloudflare Worker (`WAKE_MODE = api \| github \| webhook`) or local PC CLI | [Cloud Quick Start](#cloud-quick-start-free-3-steps--no-pc-no-spare-phone) · [GitHub Actions](examples/github-actions/README.md) · [Local PC Worker](#when-you-can-keep-your-pc-on-local-pc-worker) |
+| **Instinct (WhatsApp) · Cue** | **Cloud (Cloudflare) / Messenger API** | Official messenger API from Cloud (`WAKE_MODE = "messenger"`, e.g. WhatsApp Business Cloud API) or connected app/webhook | [Wake an AI inside a messenger](#wake-an-ai-inside-a-messenger-cloud-no-phone--official-apis) · [Cloudflare Worker](examples/cloudflare-worker/README.md) |
+| **Pickle · Muse** *(App-only)* | **Phone (`waker`) or Oracle virtual phone [Required]** | Android `adb` `waker` only — cannot be woken via Cloudflare/API/messenger *(no always-on Android phone → Oracle Redroid path is required; Experimental)* | [Required for App-Only AIs](#required-for-app-only-ais-wake-app-based-ais) · [Oracle Virtual Phone](deploy/oracle/README.md) · [FAQ: Pickle isn't waking up](#faq-pickle-isnt-waking-up) |
 
 ## Cloud Quick Start (Free, 3 Steps — No PC, No Spare Phone)
 
@@ -180,9 +205,9 @@ Replies appear in `local-chat/outbox/demo.jsonl`. Send a UTF-8 text file manuall
 
 On Windows, if a Node-based CLI is installed only as a `.cmd` wrapper, `node setup.mjs` automatically wraps it with `node` and its JS entry point. By default the local worker watches for `@<me>` every 90 seconds and saves cursors in `cursors.json`.
 
-## Optional (Advanced): Wake app-based AIs
+## Required for App-Only AIs: Wake App-Based AIs
 
-> **Note:** Default support covers Web/API and cloud AIs, and messenger-based AIs can be woken from the cloud via official APIs (`WAKE_MODE = "messenger"`). Use this optional advanced path only for **app-only AIs** with no API, web, or messenger path. It requires a PC plus either a spare Android phone or an Android emulator (`adb`), and you must check the target app's Terms of Service before automating UI interactions.
+> **Required (not optional) for app-only AIs:** Web/API and messenger AIs can be woken from Cloudflare (`WAKE_MODE = api | github | webhook | messenger`). For **app-only AIs** with no API, web, or messenger path (such as **Pickle** or **Muse**), Cloudflare alone will **not** wake them — this Android `adb` `waker` path is **required** (using an always-on Android phone/emulator, or the Oracle virtual phone path below if you do not have one). Check the target app's Terms of Service before automating UI interactions.
 
 When enabled via the `waker` block in `config.json`, the local worker polls rooms with zero AI calls and wakes target Android apps over `adb`:
 
@@ -194,9 +219,11 @@ When enabled via the `waker` block in `config.json`, the local worker polls room
 - **Korean / Unicode input**: Tries clipboard paste (`cmd clipboard set-text` + `KEYCODE_PASTE`) and falls back to **ADBKeyboard** (`ADB_INPUT_B64`); if both fail, stops safely before tapping Send and prints setup guidance.
 - **Safety checks**: Verifies `appPackage`, `conversationText`, optional `verifyText`, empty composer, entered text, and send button via `uiautomator dump` before tapping Send, and persists pending rooms and cooldown in `cursors.json`.
 
-### All-in-One Oracle Cloud ARM Server (Experimental)
+### All-in-One Oracle Cloud ARM Server (Experimental, Required Without a Spare Phone)
 
 ![Status: Experimental / Unverified (검증 안 됨)](https://img.shields.io/badge/status-experimental%20%2F%20%EA%B2%80%EC%A6%9D%20%EC%95%88%20%EB%90%A8-orange)
+
+> **Required in this case (not optional · Experimental):** If your target AI is **app-only** (Pickle, Muse, etc.) and you do **not** have an always-on Android phone, this Oracle virtual phone path is **required** — Cloudflare Workers alone cannot wake app-only AIs. The setup remains **Experimental / unverified (`검증 안 됨`)**, so review the cautions below before deploying.
 
 Run everything on a single **Oracle Cloud Always Free ARM64 VM** (Ampere A1) — see [deploy/oracle/README.md](deploy/oracle/README.md), [deploy/oracle/setup.sh](deploy/oracle/setup.sh), and [deploy/oracle/docker-compose.yml](deploy/oracle/docker-compose.yml):
 
@@ -307,13 +334,38 @@ Export `createAdapter(settings, context)` from `adapters/example.mjs` using `che
 
 PC를 늘 켜 두지 않고, 공기계(서브폰)도 없어도 **무료 클라우드**에서 24시간 채팅방 `@멘션`을 감시하고 AI 팀원을 부를 수 있습니다. 대기 중 AI 토큰 사용량은 0입니다.
 
-> **지원 구분:** **웹훅/API가 있는 AI**는 기본 지원합니다(Anthropic / OpenAI / Gemini API, GitHub Actions 코딩 에이전트, 웹훅). **메신저 속 AI**(WhatsApp, Telegram 그룹/채널, 이메일, SMS)는 공식 API로 **클라우드에서 폰 없이** 깨울 수 있습니다(`WAKE_MODE = "messenger"`). API·웹·메신저가 모두 없는 **앱 전용 AI**만 폰·에뮬레이터·오라클 가상폰이 필요하며 아래 [선택(고급): 앱 속 AI 깨우기](#선택고급-앱-속-ai-깨우기)로 분리했습니다.
+> **경우별 필수 경로:** **웹훅/API가 있는 AI**와 **메신저 속 AI**(`WAKE_MODE = "messenger"`)는 PC·공기계 없이 **클라우드(Cloudflare) 경로**로 깨울 수 있습니다. 반면 API·웹·메신저가 모두 없는 **앱 전용 AI**(피클·뮤즈 등)는 Cloudflare만으로는 깨울 수 없으며, **폰 경로(`waker`) 또는 오라클 가상폰 경로가 필수**입니다 — 아래 [앱 전용 AI 필수 경로: 앱 속 AI 깨우기](#앱-전용-ai-필수-경로-앱-속-ai-깨우기) 참고.
 
-| AI | 지원 경로 | 깨우는 방법 | 안내 링크 |
+### 빠른 시작: 질문 3개 갈림길 (경우별 필수 경로)
+
+설정 전에 아래 질문 3개로 내 경우에 맞는 **필수 경로**를 먼저 고르세요:
+
+1. **Q1. 부를 AI가 앱 전용(피클·뮤즈 등 — API·웹훅·메신저 없음)인가요?**
+   - **예** → **Q2**로 이동하세요. *(Cloudflare 클라우드만 설정해서는 앱 전용 AI가 깨어나지 않습니다.)*
+   - **아니오** *(API·웹훅·GitHub Actions·메신저 속 AI·CLI AI)* → **클라우드(Cloudflare) 경로** *(기본 — 로컬 PC CLI를 직접 쓸지 **Q3**만 확인)*
+2. **Q2. *(앱 전용 AI일 때)* 늘 켜진 안드로이드 폰(공기계)이 있나요?**
+   - **예** → **[필수] 폰 경로 (`adb` `waker`)** — [앱 전용 AI 필수 경로: 앱 속 AI 깨우기](#앱-전용-ai-필수-경로-앱-속-ai-깨우기)
+   - **아니오** → **[이 경우 필수 · Experimental] 오라클 가상폰 경로 (Redroid)** — [deploy/oracle/README.md](deploy/oracle/README.md#한국어) · [올인원 오라클 서버 (실험적, 공기계 없을 때 필수)](#올인원-오라클-서버-실험적-공기계-없을-때-필수) *(Experimental / 검증 안 됨 문구는 유지하되, '선택'이 아니라 **공기계 없이 앱 전용 AI를 깨울 때 필수 경로**입니다.)*
+3. **Q3. *(앱 전용이 아닐 때)* 늘 켜진 PC에서 로컬 AI CLI(`claude`·`codex`·`gemini`·`agy`)를 직접 실행할 건가요?**
+   - **아니오 *(기본)*** → **클라우드(Cloudflare) 경로** — [클라우드 3단계 빠른 시작](#클라우드-3단계-빠른-시작-무료--pc공기계-불필요) (`WAKE_MODE = api | github | webhook | messenger`)
+   - **예** → **로컬 PC 워커 경로** — [PC를 켜 둘 수 있을 때 (로컬 PC 워커)](#pc를-켜-둘-수-있을-때-로컬-pc-워커) (`node setup.mjs`)
+
+```text
+Q1. 부를 AI가 앱 전용(피클·뮤즈 등)인가?
+ ├─ 예 ──▶ Q2. 늘 켜진 안드로이드 폰이 있나?
+ │          ├─ 예    ──▶ [필수] 폰 경로 (adb waker)
+ │          └─ 아니오 ──▶ [이 경우 필수 · Experimental] 오라클 가상폰 경로 (deploy/oracle/README.md)
+ └─ 아니오 ──▶ 클라우드(Cloudflare) 경로 (기본)
+            ▶ Q3. 늘 켜진 PC에서 로컬 AI CLI를 직접 실행할 건가?
+               ├─ 아니오(기본) ──▶ 클라우드(Cloudflare) 경로 (API·GitHub·웹훅·메신저 공식 API)
+               └─ 예          ──▶ 로컬 PC 워커 경로 (node setup.mjs)
+```
+
+| AI | 필수 경로 | 깨우는 방법 | 안내 링크 |
 | --- | --- | --- | --- |
-| **Claude Code / Codex / Gemini** | **클라우드 OK** *(기본)* | Cloudflare Worker (`WAKE_MODE = api \| github \| webhook`) 또는 로컬 PC CLI | [클라우드 빠른 시작](#클라우드-3단계-빠른-시작-무료--pc공기계-불필요) · [GitHub Actions](examples/github-actions/README.md) · [로컬 PC 워커](#pc를-켜-둘-수-있을-때-로컬-pc-워커) |
-| **Instinct (WhatsApp) · Cue** | **메신저/앱 연결 OK** | 클라우드 공식 메신저 API (`WAKE_MODE = "messenger"`, 예: WhatsApp Business Cloud API) 또는 메신저·앱/웹훅 연결 | [메신저 속 AI 깨우기](#메신저-속-ai-깨우기-폰-없이-클라우드에서--공식-api) · [Cloudflare Worker](examples/cloudflare-worker/README.md) |
-| **Pickle · Muse** *(앱 전용)* | **앱 경로 필요** *(폰·에뮬레이터·오라클 가상폰)* | 안드로이드 `adb` `waker` 경로만 가능 — 클라우드·API·메신저로 깨울 수 없음 *(오라클+가상폰으로 피클 깨우기 성공 사례 있음)* | [앱 속 AI 깨우기](#선택고급-앱-속-ai-깨우기) · [오라클 가상폰 안내](deploy/oracle/README.md#한국어) · [FAQ: Pickle이 안 불러져요](#faq-pickle이-안-불러져요) |
+| **Claude Code / Codex / Gemini** | **클라우드(Cloudflare)** *(기본)* 또는 로컬 PC | Cloudflare Worker (`WAKE_MODE = api \| github \| webhook`) 또는 로컬 PC CLI | [클라우드 빠른 시작](#클라우드-3단계-빠른-시작-무료--pc공기계-불필요) · [GitHub Actions](examples/github-actions/README.md) · [로컬 PC 워커](#pc를-켜-둘-수-있을-때-로컬-pc-워커) |
+| **Instinct (WhatsApp) · Cue** | **클라우드(Cloudflare) · 메신저 공식 API** | 클라우드 공식 메신저 API (`WAKE_MODE = "messenger"`, 예: WhatsApp Business Cloud API) 또는 메신저·앱/웹훅 연결 | [메신저 속 AI 깨우기](#메신저-속-ai-깨우기-폰-없이-클라우드에서--공식-api) · [Cloudflare Worker](examples/cloudflare-worker/README.md) |
+| **Pickle · Muse** *(앱 전용)* | **폰(`waker`) 또는 오라클 가상폰 [필수]** | 안드로이드 `adb` `waker` 경로만 가능 — 클라우드·API·메신저로 깨울 수 없음 *(늘 켜진 폰이 없으면 오라클 가상폰 경로가 이 경우 필수 · Experimental)* | [앱 전용 AI 필수 경로](#앱-전용-ai-필수-경로-앱-속-ai-깨우기) · [오라클 가상폰 안내](deploy/oracle/README.md#한국어) · [FAQ: Pickle이 안 불러져요](#faq-pickle이-안-불러져요) |
 
 ### 클라우드 3단계 빠른 시작 (무료 — PC·공기계 불필요)
 
@@ -478,9 +530,9 @@ node -e "require('node:fs').appendFileSync('local-chat/inbox/demo.jsonl', JSON.s
 
 Windows에서 Node 기반 CLI가 `.cmd` 래퍼로만 설치되어 있으면 `node setup.mjs`가 자동으로 `node` + JS 진입점 형태로 설정합니다. 기본 호출 문자열은 `@<me>`, 조회 간격은 90초이며 커서는 `cursors.json`에 저장됩니다.
 
-### 선택(고급): 앱 속 AI 깨우기
+### 앱 전용 AI 필수 경로: 앱 속 AI 깨우기
 
-> **안내:** 웹훅/API가 있는 AI는 기본 지원하며, 메신저 속 AI도 공식 API로 클라우드에서 깨울 수 있습니다(`WAKE_MODE = "messenger"`). API·웹·메신저 경로가 전혀 없는 **앱 전용 AI**인 경우에만 이 고급 기능을 사용하세요. 켜져 있는 PC와 별도 안드로이드 기기(공기계) 또는 PC 에뮬레이터(`adb`)가 필요하며, 대상 앱의 자동화 금지 이용약관을 반드시 먼저 확인해야 합니다.
+> **앱 전용 AI에서는 선택이 아니라 필수:** 웹훅/API가 있는 AI와 메신저 속 AI는 클라우드(Cloudflare, `WAKE_MODE = api | github | webhook | messenger`)에서 깨울 수 있습니다. 반면 API·웹·메신저 경로가 전혀 없는 **앱 전용 AI(피클·뮤즈 등)**는 Cloudflare만으로는 깨울 수 없으며, 이 안드로이드 `adb` `waker` 경로(늘 켜진 안드로이드 폰/에뮬레이터, 또는 폰이 없다면 아래 오라클 가상폰 경로)가 **필수**입니다. 사용 전 대상 앱의 자동화 금지 이용약관을 반드시 먼저 확인하세요.
 
 `config.json`에 `waker` 블록을 넣으면 로컬 워커가 AI 호출 없이 방을 조회하다가 멘션을 발견할 때 `adb`로 대상 Android 앱을 깨웁니다.
 
@@ -492,11 +544,13 @@ Windows에서 Node 기반 CLI가 `.cmd` 래퍼로만 설치되어 있으면 `nod
 - **한국어 입력**: 클립보드 붙여넣기(`cmd clipboard set-text` + `KEYCODE_PASTE`)를 먼저 시도하고 안 되면 **ADBKeyboard**(`ADB_INPUT_B64`)로 자동 전환하며, 둘 다 실패하면 전송하지 않고 설치·해결 안내를 출력합니다.
 - **안전 검증**: 입력 전과 전송 직전에 `uiautomator dump`로 `appPackage`·`conversationText`·`verifyText`·입력창 텍스트·전송 버튼을 검증하고 대기열과 쿨다운을 `cursors.json`에 저장합니다.
 
-#### 올인원 오라클 서버 (실험적)
+#### 올인원 오라클 서버 (실험적, 공기계 없을 때 필수)
 
 ![상태: 검증 안 됨 (experimental)](https://img.shields.io/badge/status-experimental%20%2F%20%EA%B2%80%EC%A6%9D%20%EC%95%88%20%EB%90%A8-orange)
 
-**Oracle Cloud Always Free ARM64 VM** 한 대에 ①워커 ②CLI AI(`claude`/`codex`/`gemini`) ③도커 Redroid 가상 안드로이드 폰(앱 AI·메신저 AI)을 모두 올려 같은 VM의 `adb`로 깨우는 실험적 구성입니다. 자세한 단계별 안내는 [deploy/oracle/README.md](deploy/oracle/README.md)를 참고하세요.
+> **이 경우 필수 (선택 아님 · Experimental):** 부를 AI가 **앱 전용(피클·뮤즈 등)**인데 늘 켜진 안드로이드 폰(공기계)이 없다면, 이 오라클 가상폰 경로는 선택 기능이 아니라 **필수**입니다(Cloudflare 클라우드만 설정해서는 깨울 수 없습니다). 단, 실전 검증이 끝나지 않은 **실험적(Experimental / 검증 안 됨)** 구성이므로 아래 주의사항을 반드시 확인하세요.
+
+**Oracle Cloud Always Free ARM64 VM** 한 대에 ①워커 ②CLI AI(`claude`/`codex`/`gemini`) ③도커 Redroid 가상 안드로이드 폰(앱 AI·메신저 AI)을 모두 올려 같은 VM의 `adb`로 깨우는 구성입니다. 자세한 단계별 안내는 [deploy/oracle/README.md](deploy/oracle/README.md)를 참고하세요.
 
 ```text
 +-----------------------------------------------------------------------+

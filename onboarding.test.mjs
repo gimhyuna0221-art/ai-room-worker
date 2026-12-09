@@ -89,6 +89,8 @@ test('runSetup generates config.json, key.txt, and ROLE.md without echoing secre
 
     const fakeSecret = 'super-secret-room-key-999';
     const answers = [
+      '1',                          // target AI: CLI / API / webhook
+      '1',                          // Q3: continue local PC worker setup
       '1',                          // secretary-room
       '@mybot',                     // leading @ should be stripped
       'https://rooms.example.com',  // base URL
@@ -104,6 +106,8 @@ test('runSetup generates config.json, key.txt, and ROLE.md without echoing secre
     ];
 
     const result = await runSetup({ input, output, configPath, detectedClis, platform: 'win32' });
+    assert.equal(result.requiredPath, 'local-pc');
+    assert.equal(result.configWritten, true);
     assert.equal(result.config.adapter, 'secretary-room');
     assert.equal(result.config['secretary-room'].base, 'https://rooms.example.com');
     assert.equal(result.config.me, 'mybot');
@@ -119,6 +123,146 @@ test('runSetup generates config.json, key.txt, and ROLE.md without echoing secre
     assert.ok(!outText.includes(fakeSecret), 'Secret must not appear in setup output');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runSetup routes Pickle/Muse to app-only crossroads, blocks cloud-only finish, and connects Oracle path to deploy/oracle/README.md', async () => {
+  // 1) Pickle -> attempt "cloud" (blocked) -> Q2 "2" (Oracle) -> decline config now -> stops with Oracle guide, no config written
+  {
+    const dir = makeTempDir();
+    try {
+      const configPath = path.join(dir, 'config.json');
+      const input = new PassThrough();
+      let outText = '';
+      const output = new PassThrough();
+      output.on('data', (chunk) => { outText += chunk.toString('utf8'); });
+
+      input.end([
+        '피클',         // target AI: Pickle
+        'cloudflare',   // blocked!
+        '2',            // Q2: no spare Android phone -> Oracle virtual phone
+        'n',            // stop after reading deploy/oracle/README.md
+      ].join('\n') + '\n');
+
+      const result = await runSetup({ input, output, configPath, detectedClis: [], platform: 'win32' });
+      assert.equal(result.requiredPath, 'oracle');
+      assert.equal(result.targetAi, 'pickle');
+      assert.equal(result.configWritten, false);
+      assert.equal(result.blockedCloudOnly, true);
+      assert.ok(result.guidePath.endsWith(path.join('deploy', 'oracle', 'README.md')));
+      assert.equal(fs.existsSync(configPath), false, 'Must not write cloud-only or non-waker config.json');
+      assert.ok(outText.includes('[차단]'));
+      assert.ok(outText.includes('deploy/oracle/README.md'));
+      assert.ok(outText.includes('이 경우 필수'));
+      assert.ok(outText.includes('Experimental'));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // 2) Pickle -> Q2 "2" (Oracle) -> "y" (pre-generate Oracle waker config.json)
+  {
+    const dir = makeTempDir();
+    try {
+      const configPath = path.join(dir, 'config.json');
+      const input = new PassThrough();
+      let outText = '';
+      const output = new PassThrough();
+      output.on('data', (chunk) => { outText += chunk.toString('utf8'); });
+
+      input.end([
+        '3',            // target AI: Pickle
+        '2',            // Q2: Oracle virtual phone
+        'y',            // pre-generate Oracle waker config
+        'file',         // adapter
+        '',             // default me: pickle
+        '',             // default directory
+        '',             // default room: demo
+        '',             // default deviceId: 127.0.0.1:5555
+        '',             // default appPackage: com.pickle.client
+        '',             // default conversationText: Pickle
+        '',             // default verifyText: Pickle
+        '',             // default sendLabel: Send
+        '',             // default contextMode: compact
+      ].join('\n') + '\n');
+
+      const result = await runSetup({ input, output, configPath, detectedClis: [], platform: 'linux' });
+      assert.equal(result.requiredPath, 'oracle');
+      assert.equal(result.configWritten, true);
+      assert.equal(result.config.me, 'pickle');
+      assert.equal(result.config.waker.deviceId, '127.0.0.1:5555');
+      assert.equal(result.config.waker.targets.pickle.appPackage, 'com.pickle.client');
+      assert.equal(checkAppOnlyWaker(result.config), undefined);
+      assert.ok(outText.includes('deploy/oracle/README.md'));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // 3) Muse -> Q2 "1" (always-on Android phone waker path)
+  {
+    const dir = makeTempDir();
+    try {
+      const configPath = path.join(dir, 'config.json');
+      const input = new PassThrough();
+      const output = new PassThrough();
+
+      input.end([
+        'muse',              // target AI: Muse
+        '1',                 // Q2: always-on Android phone -> waker
+        'file',              // adapter
+        '',                  // default me: muse
+        '',                  // default directory
+        '',                  // default room: demo
+        'R3CN1234567',       // phone ADB serial
+        'com.example.muse',  // appPackage
+        '',                  // default conversationText: Muse
+        '',                  // default verifyText: Muse
+        '',                  // default sendLabel: Send
+        'compact',           // contextMode
+      ].join('\n') + '\n');
+
+      const result = await runSetup({ input, output, configPath, detectedClis: [], platform: 'linux' });
+      assert.equal(result.requiredPath, 'waker');
+      assert.equal(result.targetAi, 'muse');
+      assert.equal(result.configWritten, true);
+      assert.equal(result.config.waker.deviceId, 'R3CN1234567');
+      assert.equal(result.config.waker.targets.muse.appPackage, 'com.example.muse');
+      assert.equal(checkAppOnlyWaker(result.config), undefined);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // 4) Safeguard: user picks CLI/API first, then enters "@피클" as me -> automatically diverts to Q2 crossroads
+  {
+    const dir = makeTempDir();
+    try {
+      const configPath = path.join(dir, 'config.json');
+      const input = new PassThrough();
+      let outText = '';
+      const output = new PassThrough();
+      output.on('data', (chunk) => { outText += chunk.toString('utf8'); });
+
+      input.end([
+        '1',      // target AI: CLI / API
+        '1',      // Q3: local PC
+        'file',   // adapter
+        '@피클',  // app-only AI name triggers automatic diversion!
+        '2',      // Q2: Oracle virtual phone
+        'n',      // stop without writing broken config
+      ].join('\n') + '\n');
+
+      const result = await runSetup({ input, output, configPath, detectedClis: [], platform: 'win32' });
+      assert.equal(result.requiredPath, 'oracle');
+      assert.equal(result.configWritten, false);
+      assert.equal(result.blockedCloudOnly, true);
+      assert.equal(fs.existsSync(configPath), false);
+      assert.ok(outText.includes('[자동 감지]'));
+      assert.ok(outText.includes('deploy/oracle/README.md'));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
 
@@ -227,24 +371,30 @@ test('cli.mjs help and launcher script line endings are valid', () => {
   assert.ok(startCmd.includes('node watch.mjs'));
 });
 
-test('runDoctor warns when an app-only AI target is configured without waker, and stays quiet when waker is set or non-app AI', async () => {
-  // Non-app-only AI names (including substrings like "museum") should not trigger warning
+test('runDoctor reports required error when an app-only AI target is configured without waker/Oracle, and passes when waker/Oracle is set or non-app AI', async () => {
+  // Non-app-only AI names (including substrings like "museum") should not trigger error
   assert.equal(checkAppOnlyWaker({ me: 'worker', mentions: ['@worker'] }), undefined);
   assert.equal(checkAppOnlyWaker({ me: 'museum-guide', mentions: ['@amused'] }), undefined);
 
-  // Pickle / Muse without waker -> warn
-  const pickleWarn = checkAppOnlyWaker({ me: '피클', mentions: ['@pickle'] });
-  assert.equal(pickleWarn.status, 'warn');
-  assert.equal(pickleWarn.id, 'waker');
-  assert.ok(pickleWarn.detailKo.includes('피클'));
-  assert.ok(pickleWarn.fixKo.includes('com.pickle.client'));
-  assert.ok(pickleWarn.fixEn.includes('com.pickle.client'));
+  // Pickle / Muse without waker or Oracle -> fail ("오류(필수)")
+  const pickleErr = checkAppOnlyWaker({ me: '피클', mentions: ['@pickle'] });
+  assert.equal(pickleErr.status, 'fail');
+  assert.equal(pickleErr.required, true);
+  assert.equal(pickleErr.id, 'waker');
+  assert.ok(pickleErr.titleKo.includes('오류(필수)'));
+  assert.ok(pickleErr.detailKo.includes('오류(필수)'));
+  assert.ok(pickleErr.detailKo.includes('피클'));
+  assert.ok(pickleErr.fixKo.includes('com.pickle.client'));
+  assert.ok(pickleErr.fixKo.includes('deploy/oracle/README.md'));
+  assert.ok(pickleErr.fixEn.includes('com.pickle.client'));
+  assert.ok(pickleErr.fixEn.includes('deploy/oracle/README.md'));
 
-  const museWarn = checkAppOnlyWaker({ me: 'assistant', mentions: ['@뮤즈'] });
-  assert.equal(museWarn.status, 'warn');
-  assert.ok(museWarn.detailKo.includes('뮤즈'));
+  const museErr = checkAppOnlyWaker({ me: 'assistant', mentions: ['@뮤즈'] });
+  assert.equal(museErr.status, 'fail');
+  assert.ok(museErr.detailKo.includes('오류(필수)'));
+  assert.ok(museErr.detailKo.includes('뮤즈'));
 
-  // Configured waker suppresses warning
+  // Configured waker or Oracle suppresses required error
   assert.equal(checkAppOnlyWaker({
     me: 'pickle',
     waker: {
@@ -253,8 +403,12 @@ test('runDoctor warns when an app-only AI target is configured without waker, an
       conversationText: 'Pickle',
     },
   }), undefined);
+  assert.equal(checkAppOnlyWaker({
+    me: 'pickle',
+    oracle: { enabled: true },
+  }), undefined);
 
-  // End-to-end runDoctor with file adapter and Pickle target without waker
+  // End-to-end runDoctor with file adapter and Pickle target without waker -> fails overall (ok === false)
   const dir = makeTempDir();
   try {
     const configPath = path.join(dir, 'config.json');
@@ -272,13 +426,14 @@ test('runDoctor warns when an app-only AI target is configured without waker, an
     fs.writeFileSync(path.join(dir, 'ROLE.md'), '# role\n', 'utf8');
 
     const report = await runDoctor({ args: ['--config', configPath] });
-    assert.equal(report.ok, true, formatDoctorReport(report));
+    assert.equal(report.ok, false, formatDoctorReport(report));
     const wakerCheck = report.results.find((r) => r.id === 'waker');
-    assert.equal(wakerCheck.status, 'warn');
+    assert.equal(wakerCheck.status, 'fail');
     const formatted = formatDoctorReport(report);
-    assert.ok(formatted.includes('[WARN] 앱 전용 AI 깨우기 설정 (waker)'));
+    assert.ok(formatted.includes('[FAIL]'));
+    assert.ok(formatted.includes('오류(필수)'));
 
-    // Also warns when user omits both agent and waker for Pickle
+    // Also reports fail when user omits both agent and waker for Pickle
     const noAgentPath = path.join(dir, 'config-no-agent.json');
     fs.writeFileSync(noAgentPath, JSON.stringify({
       adapter: 'file',
@@ -288,8 +443,19 @@ test('runDoctor warns when an app-only AI target is configured without waker, an
     }), 'utf8');
     const failReport = await runDoctor({ args: ['--config', noAgentPath] });
     assert.equal(failReport.ok, false);
-    assert.equal(failReport.results.find((r) => r.id === 'waker')?.status, 'warn');
+    assert.equal(failReport.results.find((r) => r.id === 'waker')?.status, 'fail');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('README documents the 3-question crossroads and required paths (including Experimental Oracle required without spare phone)', () => {
+  const readme = fs.readFileSync('README.md', 'utf8');
+  assert.ok(readme.includes('Q1.'));
+  assert.ok(readme.includes('Q2.'));
+  assert.ok(readme.includes('Q3.'));
+  assert.ok(readme.includes('이 경우 필수'));
+  assert.ok(readme.includes('Experimental'));
+  assert.ok(readme.includes('deploy/oracle/README.md'));
+  assert.ok(readme.includes('클라우드(Cloudflare) 경로'));
 });
