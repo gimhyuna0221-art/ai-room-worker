@@ -15,10 +15,18 @@
     "defaultTarget": "assistant",
     "targets": {
       "assistant": {
-        "mentions": ["@app-assistant", "@피클"],
+        "mentions": ["@app-assistant"],
         "appPackage": "com.example.assistant",
         "conversationText": "Room Assistant",
         "verifyText": "AI Assistant",
+        "sendLabel": "Send",
+        "contextMode": "compact"
+      },
+      "pickle": {
+        "mentions": ["@pickle", "@피클"],
+        "appPackage": "com.pickle.client",
+        "conversationText": "Pickle",
+        "verifyText": ["Pickle"],
         "sendLabel": "Send",
         "contextMode": "compact"
       },

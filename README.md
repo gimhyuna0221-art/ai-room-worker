@@ -9,7 +9,13 @@ Summon AI teammates in your chat room 24/7 — **free in the cloud, zero idle to
 
 [한국어](#한국어)
 
-> **Support tiers:** **Webhook / API AIs** are supported by default (Anthropic / OpenAI / Gemini APIs, GitHub Actions coding agents, webhooks). **AIs inside a messenger** (WhatsApp, Telegram group/channel, Email, SMS) can also be woken from the cloud using official APIs (`WAKE_MODE = "messenger"`). **App-only AIs** with no API, web, or messenger path require a spare phone or Android emulator — see [Optional (Advanced): Wake app-based AIs](#optional-advanced-wake-app-based-ais).
+> **Support tiers:** **Webhook / API AIs** are supported by default (Anthropic / OpenAI / Gemini APIs, GitHub Actions coding agents, webhooks). **AIs inside a messenger** (WhatsApp, Telegram group/channel, Email, SMS) can also be woken from the cloud using official APIs (`WAKE_MODE = "messenger"`). **App-only AIs** with no API, web, or messenger path require a spare phone, Android emulator, or Oracle Redroid virtual phone — see [Optional (Advanced): Wake app-based AIs](#optional-advanced-wake-app-based-ais).
+
+| AI | Support Path | How to Wake | Guide |
+| --- | --- | --- | --- |
+| **Claude Code / Codex / Gemini** | **Cloud OK** *(Default)* | Cloudflare Worker (`WAKE_MODE = api \| github \| webhook`) or local PC CLI | [Cloud Quick Start](#cloud-quick-start-free-3-steps--no-pc-no-spare-phone) · [GitHub Actions](examples/github-actions/README.md) · [Local PC Worker](#when-you-can-keep-your-pc-on-local-pc-worker) |
+| **Instinct (WhatsApp) · Cue** | **Messenger / App connection OK** | Official messenger API from Cloud (`WAKE_MODE = "messenger"`, e.g. WhatsApp Business Cloud API) or connected app/webhook | [Wake an AI inside a messenger](#wake-an-ai-inside-a-messenger-cloud-no-phone--official-apis) · [Cloudflare Worker](examples/cloudflare-worker/README.md) |
+| **Pickle · Muse** *(App-only)* | **App path required** *(phone · emulator · Oracle virtual phone)* | Android `adb` `waker` only — cannot be woken via Cloudflare/API/messenger *(waking Pickle on Oracle + Redroid virtual phone has been verified to work)* | [Wake app-based AIs](#optional-advanced-wake-app-based-ais) · [Oracle Virtual Phone](deploy/oracle/README.md) · [FAQ: Pickle isn't waking up](#faq-pickle-isnt-waking-up) |
 
 ## Cloud Quick Start (Free, 3 Steps — No PC, No Spare Phone)
 
@@ -231,7 +237,43 @@ Run everything on a single **Oracle Cloud Always Free ARM64 VM** (Ampere A1) —
 | --- | --- | --- | --- | --- | --- |
 | **AI with webhook / API** (LLM API, GitHub Actions, webhook) | **Default** | Use **Cloud Quick Start** (`WAKE_MODE = api \| github \| webhook`) — no PC, no phone. | Free tier + API usage | Easy | Official path; follow rate limits and API terms. |
 | **AI inside a messenger** (WhatsApp, Telegram group/channel, Email, SMS) | **Cloud possible** *(official API required)* | Use Cloudflare Worker `WAKE_MODE = "messenger"` with official APIs (WhatsApp Business Cloud API, Telegram Bot API to a group/channel the AI receives, Resend/SendGrid, Twilio) — no phone required. | Free tier + messaging API fees | Easy–Medium | Automated messages must follow each platform's policy (**opt-in**, WhatsApp approved **template messages**, Telegram bot→human DM limits, sender/carrier rules). |
-| **App-only AI** *(no API, web, or messenger)* | **Phone / emulator required** *(Advanced)* | Connect a spare Android phone or PC Android emulator (Android Studio Emulator, Waydroid, BlueStacks) with the `adb` waker above. (Main Android phone temporarily loses screen focus; iOS has no `adb`.) | Free (PC/device) | Medium–Hard | Some apps block emulators or forbid UI automation — check Terms of Service first. |
+| **App-only AI** *(Pickle, Muse — no API, web, or messenger)* | **App path required** *(phone · emulator · Oracle virtual phone)* | Connect a spare Android phone, PC Android emulator (Android Studio Emulator, Waydroid, BlueStacks), or [Oracle Cloud Redroid virtual phone](deploy/oracle/README.md) with the `adb` `waker` above. *(Main Android phone temporarily loses screen focus; iOS has no `adb`.)* | Free (PC/device/Oracle Always Free) | Medium–Hard | Some apps block emulators or forbid UI automation — check Terms of Service first. |
+
+## Troubleshooting / FAQ
+
+### FAQ: Pickle isn't waking up
+
+- **Symptom:** `"Pickle isn't waking up — only Instinct and Cue work."` Mentioning `@pickle` / `@피클` in the chat room gets no response from Pickle even though Cloudflare Worker or other AIs work normally.
+- **Cause:** **Pickle is an app-only AI** with no public API, webhook, or messenger channel. It **cannot** be woken through Cloudflare Workers (`WAKE_MODE = api | github | webhook | messenger`). Only the **Android app path** (`adb` `waker` on a spare phone, PC emulator, or an [Oracle Cloud Redroid virtual phone](deploy/oracle/README.md)) can wake Pickle. *(Users have successfully woken Pickle using an Oracle Cloud ARM VM + Redroid virtual phone.)*
+- **Solution:**
+  1. **Use the `adb` `waker` path** on a PC + Android phone/emulator, or follow the no-spare-phone virtual Android guide in [deploy/oracle/README.md](deploy/oracle/README.md).
+  2. **Open the Pickle chat room** on the Android device/Redroid first (keep the device unlocked, ADB authorized, and install **ADBKeyboard** for Korean text input as described in [deploy/oracle/README.md](deploy/oracle/README.md#step-5--korean-text-input--waker-config-contextmode-targets-verifytext)).
+  3. **Add a `pickle` target to `config.json`** (see the full template in [waker/config.example.json](waker/config.example.json)):
+     ```json
+     "waker": {
+       "adbPath": "adb",
+       "deviceId": "127.0.0.1:5555",
+       "contextMode": "compact",
+       "koreanInput": "auto",
+       "cooldownSec": 180,
+       "defaultTarget": "pickle",
+       "targets": {
+         "pickle": {
+           "mentions": ["@pickle", "@피클"],
+           "appPackage": "com.pickle.client",
+           "conversationText": "Pickle",
+           "verifyText": ["Pickle"],
+           "sendLabel": "Send",
+           "contextMode": "compact"
+         }
+       }
+     }
+     ```
+     - **`appPackage`**: `com.pickle.client`
+     - **`conversationText` & `verifyText`**: Match the visible header and chat-room text of the open Pickle conversation so `waker` verifies the exact screen before typing or tapping Send.
+     - **`contextMode: "compact"`**: Sends a 1-line summary of the preceding 2–3 messages + the full calling message + `"더 필요하면 since <cursor> 읽기"`.
+  4. **Run `node doctor.mjs --config path/to/config.json`** to verify `adb` and config health, then start the worker (`node watch.mjs --config path/to/config.json`).
+- **Built-in check interval note:** Pickle's own built-in periodic check interval **cannot be reduced below 5 minutes**. Without the `adb` `waker` app path, Pickle will not check more frequently than every 5 minutes; use `waker` above to wake it directly on `@mention` (and review Pickle's Terms of Service before enabling UI automation).
 
 ## Read by cursor (since)
 
@@ -265,7 +307,13 @@ Export `createAdapter(settings, context)` from `adapters/example.mjs` using `che
 
 PC를 늘 켜 두지 않고, 공기계(서브폰)도 없어도 **무료 클라우드**에서 24시간 채팅방 `@멘션`을 감시하고 AI 팀원을 부를 수 있습니다. 대기 중 AI 토큰 사용량은 0입니다.
 
-> **지원 구분:** **웹훅/API가 있는 AI**는 기본 지원합니다(Anthropic / OpenAI / Gemini API, GitHub Actions 코딩 에이전트, 웹훅). **메신저 속 AI**(WhatsApp, Telegram 그룹/채널, 이메일, SMS)는 공식 API로 **클라우드에서 폰 없이** 깨울 수 있습니다(`WAKE_MODE = "messenger"`). API·웹·메신저가 모두 없는 **앱 전용 AI**만 폰/에뮬레이터가 필요하며 아래 [선택(고급): 앱 속 AI 깨우기](#선택고급-앱-속-ai-깨우기)로 분리했습니다.
+> **지원 구분:** **웹훅/API가 있는 AI**는 기본 지원합니다(Anthropic / OpenAI / Gemini API, GitHub Actions 코딩 에이전트, 웹훅). **메신저 속 AI**(WhatsApp, Telegram 그룹/채널, 이메일, SMS)는 공식 API로 **클라우드에서 폰 없이** 깨울 수 있습니다(`WAKE_MODE = "messenger"`). API·웹·메신저가 모두 없는 **앱 전용 AI**만 폰·에뮬레이터·오라클 가상폰이 필요하며 아래 [선택(고급): 앱 속 AI 깨우기](#선택고급-앱-속-ai-깨우기)로 분리했습니다.
+
+| AI | 지원 경로 | 깨우는 방법 | 안내 링크 |
+| --- | --- | --- | --- |
+| **Claude Code / Codex / Gemini** | **클라우드 OK** *(기본)* | Cloudflare Worker (`WAKE_MODE = api \| github \| webhook`) 또는 로컬 PC CLI | [클라우드 빠른 시작](#클라우드-3단계-빠른-시작-무료--pc공기계-불필요) · [GitHub Actions](examples/github-actions/README.md) · [로컬 PC 워커](#pc를-켜-둘-수-있을-때-로컬-pc-워커) |
+| **Instinct (WhatsApp) · Cue** | **메신저/앱 연결 OK** | 클라우드 공식 메신저 API (`WAKE_MODE = "messenger"`, 예: WhatsApp Business Cloud API) 또는 메신저·앱/웹훅 연결 | [메신저 속 AI 깨우기](#메신저-속-ai-깨우기-폰-없이-클라우드에서--공식-api) · [Cloudflare Worker](examples/cloudflare-worker/README.md) |
+| **Pickle · Muse** *(앱 전용)* | **앱 경로 필요** *(폰·에뮬레이터·오라클 가상폰)* | 안드로이드 `adb` `waker` 경로만 가능 — 클라우드·API·메신저로 깨울 수 없음 *(오라클+가상폰으로 피클 깨우기 성공 사례 있음)* | [앱 속 AI 깨우기](#선택고급-앱-속-ai-깨우기) · [오라클 가상폰 안내](deploy/oracle/README.md#한국어) · [FAQ: Pickle이 안 불러져요](#faq-pickle이-안-불러져요) |
 
 ### 클라우드 3단계 빠른 시작 (무료 — PC·공기계 불필요)
 
@@ -486,7 +534,43 @@ Windows에서 Node 기반 CLI가 `.cmd` 래퍼로만 설치되어 있으면 `nod
 | --- | --- | --- | --- | --- | --- |
 | **웹훅/API 있는 AI** (LLM API, GitHub Actions, 웹훅) | **기본** | 맨 위 **클라우드 3단계 빠른 시작**(`WAKE_MODE = api \| github \| webhook`) 사용(PC·폰 불필요). | 무료 티어 + API 사용료 | 쉬움 | 공식 경로; 호출량 제한·API 약관 준수. |
 | **메신저 속 AI** (WhatsApp, Telegram 그룹/채널, 이메일, SMS) | **클라우드로 가능** *(공식 API 필요)* | Cloudflare Worker `WAKE_MODE = "messenger"`로 공식 API 발송(WhatsApp Business Cloud API, Telegram AI 수신 그룹/채널, Resend/SendGrid 이메일, Twilio SMS) — 폰 불필요. | 무료 티어 + 발송 API 요금 | 쉬움~보통 | 자동 메시지는 각 메신저 정책(**옵트인·템플릿 메시지**, Telegram 봇→사람 계정 DM 제약, 발신 인증·스팸 규정) 준수. |
-| **앱 전용 AI** *(API·웹·메신저 없음)* | **폰/에뮬레이터가 있어야만** *(고급)* | PC + 안드로이드 공기계 또는 PC 에뮬레이터(Android Studio Emulator, Waydroid, BlueStacks)에 위 `adb` 깨우기 적용. (메인 안드로이드 폰은 깨우는 동안 화면 점유, 아이폰은 `adb` 불가) | 무료(PC/기기 자원) | 보통~어려움 | 에뮬레이터·UI 자동화 금지 앱인지 이용약관 사전 확인 필수. |
+| **앱 전용 AI** *(Pickle, Muse — API·웹·메신저 없음)* | **앱 경로 필요** *(폰·에뮬레이터·오라클 가상폰)* | PC + 안드로이드 공기계, PC 에뮬레이터(Android Studio Emulator, Waydroid, BlueStacks), 또는 [오라클 가상폰(Redroid)](deploy/oracle/README.md#한국어)에 위 `adb` `waker` 적용. *(메인 안드로이드 폰은 깨우는 동안 화면 점유, 아이폰은 `adb` 불가)* | 무료(PC/기기/오라클 Always Free) | 보통~어려움 | 에뮬레이터·UI 자동화 금지 앱인지 이용약관 사전 확인 필수. |
+
+### 문제 해결 (FAQ)
+
+#### FAQ: Pickle이 안 불러져요
+
+- **증상:** `"피클은 안 불러져요, 인스팅트랑 큐만 돼요."` 채팅방에서 `@피클` / `@pickle`을 불러도 다른 AI(Instinct, Cue, Claude/Codex/Gemini)와 달리 피클만 반응하지 않습니다.
+- **원인:** **피클(Pickle)은 앱 전용 AI**여서 공개 API·웹훅·메신저 경로가 없습니다. 따라서 Cloudflare Worker(`WAKE_MODE = api | github | webhook | messenger`) 같은 클라우드·API·메신저 경로로는 깨울 수 없고, **앱 경로**(공기계/에뮬레이터 `adb` 또는 [오라클 Redroid 가상폰](deploy/oracle/README.md#한국어))로만 깨울 수 있습니다. *(오라클 ARM VM + Redroid 가상폰 조합으로 피클 깨우기에 성공한 사례가 있습니다.)*
+- **해결:**
+  1. **앱 경로(`waker`) 준비**: 공기계/PC 에뮬레이터에 `adb`를 연결하거나, 공기계 없이 쓰려면 [오라클 가상폰(Redroid) 가이드](deploy/oracle/README.md#한국어)를 따라 가상 안드로이드 환경을 구성합니다.
+  2. **피클 대화방 열기**: 기기(또는 Redroid)에서 피클 앱(`com.pickle.client`)에 로그인한 뒤 **피클 대화방을 열어 둔 상태**를 유지합니다(잠금 해제, ADB 승인, 한국어 입력을 위해 **ADBKeyboard** 설치 권장 — [deploy/oracle/README.md](deploy/oracle/README.md#5단계--한국어-입력-설정-및-waker-실행-contextmode--targets--verifytext)).
+  3. **`config.json`에 `waker` 설정 추가** (전체 예시는 [waker/config.example.json](waker/config.example.json) 참고):
+     ```json
+     "waker": {
+       "adbPath": "adb",
+       "deviceId": "127.0.0.1:5555",
+       "contextMode": "compact",
+       "koreanInput": "auto",
+       "cooldownSec": 180,
+       "defaultTarget": "pickle",
+       "targets": {
+         "pickle": {
+           "mentions": ["@pickle", "@피클"],
+           "appPackage": "com.pickle.client",
+           "conversationText": "Pickle",
+           "verifyText": ["Pickle"],
+           "sendLabel": "Send",
+           "contextMode": "compact"
+         }
+       }
+     }
+     ```
+     - **`appPackage`**: `com.pickle.client`
+     - **`conversationText` · `verifyText`**: 열어 둔 피클 대화방 상단 제목과 화면 검증 문구를 지정해 엉뚱한 화면에 전송되지 않도록 검증합니다.
+     - **`contextMode: "compact"`**: 앞 2~3줄 한 줄 요약 + 부른 글 전체 + `"더 필요하면 since <cursor> 읽기"` 형식으로 전달합니다.
+  4. **`node doctor.mjs --config path/to/config.json`** 으로 설정과 `adb`를 확인한 뒤 `node watch.mjs --config path/to/config.json`으로 실행합니다.
+- **피클 자체 확인 주기 안내:** 피클의 자체 확인 주기는 **5분 이하로 줄일 수 없습니다**. `waker` 앱 경로 없이 피클 자체 주기 확인에만 의존하면 5분 이상 기다려야 하며, `@멘션` 시 바로 깨우려면 위 `waker` 앱 경로를 사용해야 합니다(사용 전 피클 이용약관의 자동화 규정을 먼저 확인하세요).
 
 ### 커서(since)로 읽기
 

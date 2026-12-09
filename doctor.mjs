@@ -15,6 +15,84 @@ const DEFAULT_ENV_BY_ADAPTER = {
   file: undefined,
 };
 
+const APP_ONLY_AI_MATCHERS = [
+  {
+    nameKo: '피클(Pickle)',
+    nameEn: 'Pickle',
+    pattern: /(?:피클|(?:^|[^a-z])pickle(?:$|[^a-z]))/i,
+  },
+  {
+    nameKo: '뮤즈(Muse)',
+    nameEn: 'Muse',
+    pattern: /(?:뮤즈|(?:^|[^a-z])muse(?:$|[^a-z]))/i,
+  },
+];
+
+export function detectAppOnlyAiTargets(config) {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
+  const candidates = [];
+  if (typeof config.me === 'string') candidates.push(config.me);
+  if (Array.isArray(config.mentions)) {
+    for (const item of config.mentions) {
+      if (typeof item === 'string') candidates.push(item);
+    }
+  }
+  if (typeof config.agent === 'string') candidates.push(config.agent);
+  if (typeof config.appPackage === 'string') candidates.push(config.appPackage);
+  if (typeof config.target === 'string') candidates.push(config.target);
+
+  const matched = [];
+  for (const ai of APP_ONLY_AI_MATCHERS) {
+    if (candidates.some((value) => ai.pattern.test(value))) {
+      matched.push({ nameKo: ai.nameKo, nameEn: ai.nameEn });
+    }
+  }
+  if (!matched.length && typeof config.appPackage === 'string' && config.appPackage.trim()) {
+    const pkg = config.appPackage.trim();
+    matched.push({ nameKo: `앱(${pkg})`, nameEn: `app (${pkg})` });
+  }
+  return matched;
+}
+
+export function checkAppOnlyWaker(config) {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return undefined;
+  const hasWaker = Boolean(
+    config.waker &&
+    typeof config.waker === 'object' &&
+    !Array.isArray(config.waker) &&
+    Object.keys(config.waker).length > 0,
+  );
+  if (hasWaker) return undefined;
+
+  const detected = detectAppOnlyAiTargets(config);
+  if (!detected.length) return undefined;
+
+  const namesKo = detected.map((ai) => ai.nameKo).join(', ');
+  const namesEn = detected.map((ai) => ai.nameEn).join(', ');
+  return {
+    id: 'waker',
+    status: 'warn',
+    titleKo: '앱 전용 AI 깨우기 설정 (waker)',
+    titleEn: 'App-only AI waker configuration',
+    detailKo: `앱 전용 AI(${namesKo})가 대상으로 보이지만 config.json에 waker가 설정되어 있지 않습니다. 클라우드·API·메신저 경로로는 깨울 수 없습니다.`,
+    detailEn: `App-only AI target (${namesEn}) detected, but \`waker\` is not configured in config.json. Cloud, API, and messenger paths cannot wake app-only AIs.`,
+    fixKo: 'waker/config.example.json을 참고해 config.json에 waker 블록(예: Pickle은 appPackage "com.pickle.client", verifyText, contextMode "compact")을 추가하고 안드로이드 기기·에뮬레이터 또는 오라클 가상폰(deploy/oracle/README.md)의 adb에 연결하세요.',
+    fixEn: 'Add a `waker` block to config.json based on waker/config.example.json (e.g. for Pickle: appPackage "com.pickle.client", verifyText, contextMode "compact") and connect an Android phone, emulator, or Oracle Redroid virtual phone (deploy/oracle/README.md) over adb.',
+  };
+}
+
+function readRawConfigSafe(args) {
+  const configPath = args[0] === '--config'
+    ? (args[1] ? path.resolve(args[1]) : undefined)
+    : fileURLToPath(new URL('./config.json', import.meta.url));
+  if (!configPath || !fs.existsSync(configPath)) return undefined;
+  try {
+    return JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return undefined;
+  }
+}
+
 function parseNodeMajor(versionString) {
   const match = String(versionString).match(/^v?(\d+)/);
   return match ? Number(match[1]) : 0;
@@ -344,8 +422,15 @@ export async function runDoctor(options = {}) {
         ? 'Run `node setup.mjs` to generate config.json, key.txt, and ROLE.md automatically.'
         : 'Check config.json syntax/fields and key.txt (or env vars), or rerun `node setup.mjs`.',
     });
+    const fallbackConfig = kit?.config ?? (options.loadKit ? undefined : readRawConfigSafe(args));
+    const appOnlyWarning = checkAppOnlyWaker(fallbackConfig);
+    if (appOnlyWarning) results.push(appOnlyWarning);
     return { results, ok: false };
   }
+
+  // App-only AI target without waker warning
+  const appOnlyWarning = checkAppOnlyWaker(kit.config);
+  if (appOnlyWarning) results.push(appOnlyWarning);
 
   // Optional ROLE.md & watch.lock checks
   const rolePath = path.join(kit.directory, 'ROLE.md');

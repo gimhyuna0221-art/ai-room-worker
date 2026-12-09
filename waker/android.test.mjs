@@ -344,4 +344,9 @@ test('deploy/oracle files exist with valid line endings, localhost bindings, and
   const exampleCfg = JSON.parse(readFileSync(new URL('./config.example.json', import.meta.url), 'utf8'));
   assert.equal(exampleCfg.waker.contextMode, 'compact');
   assert.ok(exampleCfg.waker.targets.assistant.verifyText);
+  assert.equal(exampleCfg.waker.targets.pickle.appPackage, 'com.pickle.client');
+  assert.equal(exampleCfg.waker.targets.pickle.contextMode, 'compact');
+  assert.ok(exampleCfg.waker.targets.pickle.verifyText);
+  const exampleWaker = createAndroidWaker(exampleCfg.waker, '.');
+  assert.equal(exampleWaker.resolveTarget('pickle').appPackage, 'com.pickle.client');
 });

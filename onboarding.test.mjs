@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { extractNodeEntryFromCmd, findCommandOnPath, resolveAgentConfig } from './agent-cli.mjs';
-import { checkNodeVersion, formatDoctorReport, runDoctor } from './doctor.mjs';
+import { checkAppOnlyWaker, checkNodeVersion, formatDoctorReport, runDoctor } from './doctor.mjs';
 import { createPrompter, runSetup } from './setup.mjs';
 
 function makeTempDir() {
@@ -225,4 +225,71 @@ test('cli.mjs help and launcher script line endings are valid', () => {
   const startCmd = fs.readFileSync('start.cmd', 'utf8');
   assert.ok(startCmd.includes('@echo off'));
   assert.ok(startCmd.includes('node watch.mjs'));
+});
+
+test('runDoctor warns when an app-only AI target is configured without waker, and stays quiet when waker is set or non-app AI', async () => {
+  // Non-app-only AI names (including substrings like "museum") should not trigger warning
+  assert.equal(checkAppOnlyWaker({ me: 'worker', mentions: ['@worker'] }), undefined);
+  assert.equal(checkAppOnlyWaker({ me: 'museum-guide', mentions: ['@amused'] }), undefined);
+
+  // Pickle / Muse without waker -> warn
+  const pickleWarn = checkAppOnlyWaker({ me: '피클', mentions: ['@pickle'] });
+  assert.equal(pickleWarn.status, 'warn');
+  assert.equal(pickleWarn.id, 'waker');
+  assert.ok(pickleWarn.detailKo.includes('피클'));
+  assert.ok(pickleWarn.fixKo.includes('com.pickle.client'));
+  assert.ok(pickleWarn.fixEn.includes('com.pickle.client'));
+
+  const museWarn = checkAppOnlyWaker({ me: 'assistant', mentions: ['@뮤즈'] });
+  assert.equal(museWarn.status, 'warn');
+  assert.ok(museWarn.detailKo.includes('뮤즈'));
+
+  // Configured waker suppresses warning
+  assert.equal(checkAppOnlyWaker({
+    me: 'pickle',
+    waker: {
+      deviceId: '127.0.0.1:5555',
+      appPackage: 'com.pickle.client',
+      conversationText: 'Pickle',
+    },
+  }), undefined);
+
+  // End-to-end runDoctor with file adapter and Pickle target without waker
+  const dir = makeTempDir();
+  try {
+    const configPath = path.join(dir, 'config.json');
+    fs.writeFileSync(configPath, JSON.stringify({
+      adapter: 'file',
+      file: { directory: 'local-chat', rooms: ['demo'] },
+      me: 'pickle',
+      mentions: ['@피클'],
+      workdir: '.',
+      agent: process.execPath,
+      agentArgs: ['-e', 'process.exit(0)'],
+      promptVia: 'stdin',
+      intervalSec: 2,
+    }), 'utf8');
+    fs.writeFileSync(path.join(dir, 'ROLE.md'), '# role\n', 'utf8');
+
+    const report = await runDoctor({ args: ['--config', configPath] });
+    assert.equal(report.ok, true, formatDoctorReport(report));
+    const wakerCheck = report.results.find((r) => r.id === 'waker');
+    assert.equal(wakerCheck.status, 'warn');
+    const formatted = formatDoctorReport(report);
+    assert.ok(formatted.includes('[WARN] 앱 전용 AI 깨우기 설정 (waker)'));
+
+    // Also warns when user omits both agent and waker for Pickle
+    const noAgentPath = path.join(dir, 'config-no-agent.json');
+    fs.writeFileSync(noAgentPath, JSON.stringify({
+      adapter: 'file',
+      file: { directory: 'local-chat', rooms: ['demo'] },
+      me: '피클',
+      intervalSec: 2,
+    }), 'utf8');
+    const failReport = await runDoctor({ args: ['--config', noAgentPath] });
+    assert.equal(failReport.ok, false);
+    assert.equal(failReport.results.find((r) => r.id === 'waker')?.status, 'warn');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
