@@ -1,5 +1,17 @@
 # ai-room-worker
 
+> **AI에게 이 링크를 주고 'AGENTS.md 읽고 설치해 줘'라고 말하세요** · **Give this link to your AI and say 'Read AGENTS.md and set it up'** — [AGENTS.md](AGENTS.md) · [llms.txt](llms.txt)
+
+**Copy & paste to your AI (English):**
+```text
+Read https://github.com/gimhyuna0221-art/ai-room-worker/blob/main/AGENTS.md and set up ai-room-worker for me. Follow every step in AGENTS.md, do everything you can on your own, and ask me only for login, verification codes, payment, API keys, or Terms of Service consent.
+```
+
+**AI에게 복사해서 붙여넣기 (한국어):**
+```text
+https://github.com/gimhyuna0221-art/ai-room-worker/blob/main/AGENTS.md 를 읽고 ai-room-worker를 설치·연결해 줘. AGENTS.md 지시대로 할 수 있는 건 스스로 처리하고, 로그인·인증번호·결제·API 키 붙여넣기·약관 동의만 나한테 요청해 줘.
+```
+
 ![MIT license](https://img.shields.io/badge/license-MIT-blue)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-Free%20Tier-F38020)
 ![Node.js 18 or later](https://img.shields.io/badge/Node.js-%E2%89%A518-339933)
@@ -331,6 +343,12 @@ Export `createAdapter(settings, context)` from `adapters/example.mjs` using `che
 ---
 
 ## 한국어
+
+> **AI에게 이 링크를 주고 'AGENTS.md 읽고 설치해 줘'라고 말하세요** — [AGENTS.md](AGENTS.md#한국어) · [llms.txt](llms.txt)
+
+```text
+https://github.com/gimhyuna0221-art/ai-room-worker/blob/main/AGENTS.md 를 읽고 ai-room-worker를 설치·연결해 줘. AGENTS.md 지시대로 할 수 있는 건 스스로 처리하고, 로그인·인증번호·결제·API 키 붙여넣기·약관 동의만 나한테 요청해 줘.
+```
 
 PC를 늘 켜 두지 않고, 공기계(서브폰)도 없어도 **무료 클라우드**에서 24시간 채팅방 `@멘션`을 감시하고 AI 팀원을 부를 수 있습니다. 대기 중 AI 토큰 사용량은 0입니다.
 

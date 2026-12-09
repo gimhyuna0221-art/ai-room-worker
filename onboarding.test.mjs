@@ -459,3 +459,69 @@ test('README documents the 3-question crossroads and required paths (including E
   assert.ok(readme.includes('deploy/oracle/README.md'));
   assert.ok(readme.includes('클라우드(Cloudflare) 경로'));
 });
+
+test('AGENTS.md, llms.txt, and README top prompt support autonomous AI onboarding (EN/KO)', () => {
+  const readme = fs.readFileSync('README.md', 'utf8');
+  const readmeHead = readme.slice(0, 900);
+  assert.ok(readmeHead.includes("AI에게 이 링크를 주고 'AGENTS.md 읽고 설치해 줘'라고 말하세요"));
+  assert.ok(readmeHead.includes("Read AGENTS.md and set it up"));
+  assert.ok(readmeHead.includes('AGENTS.md'));
+  assert.ok(readmeHead.includes('llms.txt'));
+
+  const agents = fs.readFileSync('AGENTS.md', 'utf8');
+  // Bilingual sections
+  assert.ok(agents.includes('## 1. Self-Identification Checklist'));
+  assert.ok(agents.includes('### 1. 너 자신의 유형 판별 체크리스트'));
+  // 4 AI types + honest app-only AI notice
+  for (const token of [
+    'Type A: PC CLI AI',
+    'Type B: Cloud API / Webhook / GitHub Actions AI',
+    'Type C: Inside-Messenger AI',
+    'Type D: App-Only AI',
+    '유형 A: PC CLI AI',
+    '유형 B: 클라우드 API / 웹훅 / GitHub Actions AI',
+    '유형 C: 메신저 속 AI',
+    '유형 D: 앱 전용 AI',
+    'cannot wake its own app by itself',
+    '자기 앱을 스스로 깨울 수 없으며',
+    'deploy/oracle/README.md',
+    'com.pickle.client',
+  ]) {
+    assert.ok(agents.includes(token), `AGENTS.md missing required token: ${token}`);
+  }
+  // Human-only boundary, doctor self-check, completion report format
+  for (const token of [
+    'Login / OAuth / App Sign-in',
+    'Verification Codes / 2FA / CAPTCHA',
+    'Payment / Billing / Card Verification',
+    'Pasting API Keys & Secrets',
+    'Terms of Service & Policy Consent',
+    '로그인 · OAuth · 앱 로그인',
+    '인증번호 · 2FA · CAPTCHA',
+    '결제 · 카드 등록 · 과금 승인',
+    'API 키 · 시크릿 붙여넣기',
+    '약관 동의 · 정책 확인',
+    'node doctor.mjs',
+    '### ai-room-worker Setup Report',
+    '### ai-room-worker 설치 보고',
+  ]) {
+    assert.ok(agents.includes(token), `AGENTS.md missing required section token: ${token}`);
+  }
+
+  const llms = fs.readFileSync('llms.txt', 'utf8');
+  assert.ok(llms.startsWith('# ai-room-worker'));
+  assert.ok(llms.includes('[AGENTS.md](AGENTS.md)'));
+  assert.ok(llms.includes('[README.md](README.md)'));
+  // Verify every local markdown link target in llms.txt exists on disk
+  for (const match of llms.matchAll(/\]\(([^)#\s]+)\)/g)) {
+    const target = match[1];
+    if (/^https?:\/\//i.test(target)) continue;
+    assert.ok(fs.existsSync(target), `llms.txt links to missing path: ${target}`);
+  }
+  // Verify every local markdown link target in AGENTS.md exists on disk
+  for (const match of agents.matchAll(/\]\(([^)#\s]+)\)/g)) {
+    const target = match[1];
+    if (/^https?:\/\//i.test(target)) continue;
+    assert.ok(fs.existsSync(target), `AGENTS.md links to missing path: ${target}`);
+  }
+});

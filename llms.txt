@@ -1,0 +1,62 @@
+# ai-room-worker
+
+> Zero-dependency Node.js / Cloudflare Workers toolkit that summons AI teammates in chat rooms (`@mention`) with 0 idle AI tokens.
+> 채팅방 `@멘션`으로 AI 팀원을 24시간 깨우는 무의존성 워커(대기 중 AI 토큰 0).
+
+## Start Here (For AI Agents)
+
+- [AGENTS.md](AGENTS.md): Step-by-step autonomous setup instructions (EN/KO) — AI type checklist, exact commands/configs per type, human-only boundary, `doctor` self-check, and completion report format.
+- [README.md](README.md): Full bilingual documentation, 3-question path finder, Cloudflare Quick Start, local PC worker, Android `waker`, and FAQ.
+
+## Core Routing Rule
+
+- **API / Webhook / GitHub Actions / Messenger AIs** → **Cloudflare Workers** (`examples/cloudflare-worker/`, `WAKE_MODE = api | github | webhook | messenger`) by default, or **Local PC Worker** (`watch.mjs`) for local CLIs (`codex`, `claude`, `gemini`, `agy`).
+- **App-Only AIs** (Pickle / 피클, Muse / 뮤즈 — no API, webhook, or messenger path) → **Cannot be woken from Cloudflare alone or by themselves**; requires an always-on Android phone (`adb` `waker`) or Oracle Cloud Redroid virtual phone (`deploy/oracle/README.md`, Experimental — required without a spare phone).
+
+## File Map
+
+### Root CLI & Local Worker
+- [cli.mjs](cli.mjs): Entrypoint (`ai-room-worker setup | start | doctor | send`).
+- [setup.mjs](setup.mjs): Interactive setup wizard with AI-type crossroads, CLI auto-detection, Windows `.cmd` wrapping, and masked secret input.
+- [doctor.mjs](doctor.mjs): Post-install self-check (`node`, `config`, `waker` required-path check, 1 read-only room `connection` test, `cli` probe).
+- [watch.mjs](watch.mjs): Main polling loop for local PC CLI AIs and Android `waker` targets; persists room cursors in `cursors.json`.
+- [send.mjs](send.mjs): Manual one-shot message sender (`node send.mjs [--config path] <roomId> <file>`).
+- [runtime.mjs](runtime.mjs): Config loader, secret resolver (env var or `key.txt`), adapter registry, and safe HTTP client.
+- [agent-cli.mjs](agent-cli.mjs): Presets for `codex`, `claude`, `gemini`, `agy` and Windows `.cmd` entry-point resolver.
+- [config.example.json](config.example.json), [ROLE.example.md](ROLE.example.md): Starter templates for local worker config and agent role prompt.
+- [start.sh](start.sh), [start.cmd](start.cmd): One-click launchers for macOS/Linux and Windows.
+- [onboarding.test.mjs](onboarding.test.mjs): Offline unit tests for setup, doctor, CLI, and docs.
+
+### Chat Room Adapters (`adapters/`)
+- [adapters/shared.mjs](adapters/shared.mjs): Shared runtime-agnostic helpers (works in Node.js and Cloudflare Workers).
+- [adapters/secretary-room.mjs](adapters/secretary-room.mjs): Secretary Room adapter (`SECRETARY_ROOM_KEY`).
+- [adapters/slack.mjs](adapters/slack.mjs): Slack adapter (`SLACK_BOT_TOKEN`).
+- [adapters/discord.mjs](adapters/discord.mjs): Discord adapter (`DISCORD_BOT_TOKEN`).
+- [adapters/telegram.mjs](adapters/telegram.mjs): Telegram Bot API polling adapter (`TELEGRAM_BOT_TOKEN`).
+- [adapters/http.mjs](adapters/http.mjs): Generic HTTP JSON adapter (`WORKER_HTTP_TOKEN`).
+- [adapters/file.mjs](adapters/file.mjs): Offline JSONL file adapter for local PC testing (`local-chat/inbox` & `outbox`).
+
+### Cloud & Serverless (`examples/`)
+- [examples/cloudflare-worker/README.md](examples/cloudflare-worker/README.md): 3-step Cloudflare Workers free-tier guide (EN/KO).
+- [examples/cloudflare-worker/wrangler.toml](examples/cloudflare-worker/wrangler.toml): Worker config (`[triggers]`, `CURSORS` KV, non-secret `[vars]`).
+- [examples/cloudflare-worker/worker.mjs](examples/cloudflare-worker/worker.mjs): Cron + HMAC-verified `POST /webhook` worker supporting `WAKE_MODE = api | github | webhook | messenger`.
+- [examples/cloudflare-worker/worker.test.mjs](examples/cloudflare-worker/worker.test.mjs): Offline Cloudflare Worker & messenger adapter tests.
+- [examples/cloudflare-worker/messengers/](examples/cloudflare-worker/messengers/): Send-only official messenger wake adapters (`whatsapp.mjs`, `telegram.mjs`, `email.mjs`, `sms.mjs`, `index.mjs`).
+- [examples/github-actions/README.md](examples/github-actions/README.md): PC-free coding agent dispatch guide + workflows (`claude-code-room-agent.yml`, `codex-room-agent.yml`, `gemini-cli-room-agent.yml`).
+- [examples/replit/README.md](examples/replit/README.md): Zero-dependency Node.js Replit template (`index.mjs`, `.replit`).
+- [examples/webhook-receiver/README.md](examples/webhook-receiver/README.md): Standalone webhook receivers (`server.mjs`, `cloudflare-worker.js`).
+
+### App-Only AI Waker & Oracle Virtual Phone
+- [waker/config.example.json](waker/config.example.json): Multi-target Android `waker` config template (includes `pickle` `com.pickle.client` and `whatsapp-ai`).
+- [waker/android.mjs](waker/android.mjs): ADB + `uiautomator` screen verifier, Korean clipboard/ADBKeyboard input, and safe Send driver.
+- [waker/context.mjs](waker/context.mjs): Wake message formatter (`contextMode`: `signal`, `compact`, `full`).
+- [waker/dump.mjs](waker/dump.mjs): Android UI XML parser for header/composer/send-button verification.
+- [waker/android.test.mjs](waker/android.test.mjs): Offline tests for Android waker & Oracle deployment files.
+- [deploy/oracle/README.md](deploy/oracle/README.md): Experimental all-in-one Oracle Cloud Always Free ARM64 VM + Redroid virtual Android phone guide (`setup.sh`, `docker-compose.yml`).
+
+## Key Commands
+
+- `node setup.mjs` — Interactive setup wizard
+- `node doctor.mjs [--config path/to/config.json]` — Self-check (Node, config, required waker check, room read, CLI)
+- `npm start` (`node watch.mjs [--config path/to/config.json]`) — Start local worker
+- `npm test` — Run all offline unit tests (0 external network calls)
